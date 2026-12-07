@@ -143,6 +143,8 @@ describe("CAT response parsing", () => {
             submitted_at: "2026-10-25T08:15:00.000Z",
             score: 0,
             max_score: 1,
+            visibility_loss_count: 2,
+            last_visibility_loss_at: "2026-10-25T08:12:00.000Z",
             answers: [{ question_id: "question-1", selected_option: "A" }],
           },
         ],
@@ -163,6 +165,8 @@ describe("CAT response parsing", () => {
     expect(cat?.questions[0]?.correctOption).toBe("C");
     expect(cat?.attempts[0]?.kasnebNumber).toBe("1234567890");
     expect(cat?.attempts[0]?.levelName).toBe("Level 1");
+    expect(cat?.attempts[0]?.visibilityLossCount).toBe(2);
+    expect(cat?.attempts[0]?.lastVisibilityLossAt).toBe("2026-10-25T08:12:00.000Z");
     expect(cat?.attempts[0]?.answers[0]?.selectedOption).toBe("A");
   });
 
@@ -191,6 +195,8 @@ describe("CAT unit reports", () => {
       submittedAt,
       score,
       maxScore,
+      visibilityLossCount: 0,
+      lastVisibilityLossAt: null,
       answers: [],
     });
     const makeCat = (

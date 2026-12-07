@@ -67,6 +67,8 @@ export type AdminCatAttempt = {
   submittedAt: string | null;
   score: number | null;
   maxScore: number | null;
+  visibilityLossCount: number;
+  lastVisibilityLossAt: string | null;
   answers: { questionId: string; selectedOption: CatOptionKey }[];
 };
 
@@ -353,6 +355,11 @@ export function parseAdminCats(value: Json | null): AdminCat[] {
         submittedAt: nullableString(attempt["submitted_at"]),
         score: nullableNumber(attempt["score"]),
         maxScore: nullableNumber(attempt["max_score"]),
+        visibilityLossCount: numberValue(
+          attempt["visibility_loss_count"] ?? 0,
+          "visibility-loss count",
+        ),
+        lastVisibilityLossAt: nullableString(attempt["last_visibility_loss_at"]),
         answers: arrayValue(attempt["answers"]).map((answerEntry) => {
           const answer = objectValue(answerEntry);
           return {

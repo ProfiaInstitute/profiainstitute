@@ -44,6 +44,22 @@ remain in the application and are used locally to identify each learner's
 lowest-scoring unit. AI suggestions are advisory and do not assign grades or
 determine pass/fail.
 
+## Student device sessions and CAT visibility review
+
+Apply `drizzle/migrations/0070_student_device_sessions.sql` and
+`drizzle/migrations/0071_cat_attempt_visibility_monitoring.sql` before deploying
+the frontend changes. A student's newest sign-in replaces the previous device
+session; the portal checks the active session periodically and the database
+guards authenticated table and storage requests. Migration 0070 stops rather
+than overwrites an existing `pgrst.db_pre_request` hook; if one is configured,
+chain `public.enforce_student_device_session` into the existing hook before
+applying the migration.
+
+During an active CAT, hiding the page or switching tabs is recorded at most once
+per ten seconds and is shown to administrators in the attempt review. These
+events can have legitimate causes and are review signals only: they do not
+automatically affect marks or trigger disciplinary action.
+
 ## Live e-learning classrooms
 
 Live classes use LiveKit Cloud for real-time video, audio, and facilitator screen
@@ -1885,7 +1901,7 @@ Audit Log is read-only and displays actor names, summarized changes, and times.
 
 Apply `drizzle/migrations/0069_staff_email_mfa.sql` after migration 0068, then
 deploy `supabase/functions/staff-email-mfa`. Staff sign-ins are verified by a
-single-use six-digit code sent to the account's confirmed email through the
+single-use six-digit code the user requests to their confirmed email through the
 existing Resend configuration (`RESEND_API_KEY` and `SCHOOL_EMAIL_FROM`). Codes
 expire after 10 minutes, are limited to five verification attempts, and can be
 requested at most three times in 15 minutes. A successful verification is

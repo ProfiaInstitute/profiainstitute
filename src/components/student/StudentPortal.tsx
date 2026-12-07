@@ -154,6 +154,62 @@ export function StudentPortal({ selectedCourseId }: { selectedCourseId: string |
       new URLSearchParams(window.location.search).get("resetPassword") === "1",
   );
 
+  useEffect(() => {
+    if (!user) return;
+    let checking = false;
+    let disposed = false;
+    let sessionReplaced = false;
+    let failureNotified = false;
+    const checkActiveSession = async () => {
+      if (checking || sessionReplaced) return;
+      checking = true;
+      try {
+        const { data: isCurrent, error } = await supabase.rpc("register_student_device_session");
+        if (disposed) return;
+        if (error) {
+          console.error("Could not verify the active student device:", error);
+          if (!failureNotified) {
+            toast.error("Could not verify your active device", { description: error.message });
+            failureNotified = true;
+          }
+          return;
+        }
+        failureNotified = false;
+        if (isCurrent === true) return;
+
+        sessionReplaced = true;
+        toast.warning(
+          "Your account was opened on another device. This session is being signed out.",
+        );
+        const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+        if (signOutError) {
+          console.error("Could not end the replaced student session:", signOutError);
+          toast.error("Could not sign out this device", { description: signOutError.message });
+        }
+      } catch (reason) {
+        if (disposed) return;
+        console.error("Could not verify the active student device:", reason);
+        if (!failureNotified) {
+          toast.error("Could not verify your active device", {
+            description:
+              reason instanceof Error
+                ? reason.message
+                : "The session check could not be completed.",
+          });
+          failureNotified = true;
+        }
+      } finally {
+        checking = false;
+      }
+    };
+
+    const interval = window.setInterval(() => void checkActiveSession(), 15_000);
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+    };
+  }, [user]);
+
   if (passwordReset || user?.app_metadata?.["password_reset_required"] === true) {
     return (
       <PasswordResetPage
@@ -422,6 +478,12 @@ function StudentSignIn({
               Existing students can link their record using its registered email. New learners can
               create an account here and will receive an online student record when they enroll.
             </p>
+            {mode === "signin" && (
+              <p className="mt-3 rounded-md border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
+                A student account can be active on one device at a time. Signing in on another
+                device ends the previous session.
+              </p>
+            )}
           </div>
           {mode === "signup" && (
             <label className="block space-y-1.5 text-sm font-medium">

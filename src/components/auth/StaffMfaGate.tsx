@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  extractEmailMfaCode,
   hasStaffEmailMfaVerification,
   requiresStaffMfa,
   signOutWithAudit,
@@ -22,7 +23,6 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mfaCheckId = useRef(0);
-  const autoSendAttemptedForUser = useRef<string | null>(null);
 
   const refreshMfaState = useCallback(async () => {
     const checkId = ++mfaCheckId.current;
@@ -56,7 +56,6 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
         mfaCheckId.current += 1;
-        autoSendAttemptedForUser.current = null;
         setLoading(false);
         setVerifiedUserId(null);
         setCode("");
@@ -66,7 +65,6 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
         return;
       }
       if (event === "SIGNED_IN") {
-        autoSendAttemptedForUser.current = null;
         setCode("");
         setCodeSent(false);
         setEmailHint("");
@@ -97,23 +95,6 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
       setBusy(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (
-      !user ||
-      !staffRequired ||
-      loading ||
-      verifiedUserId === user.id ||
-      codeSent ||
-      busy ||
-      error ||
-      autoSendAttemptedForUser.current === user.id
-    ) {
-      return;
-    }
-    autoSendAttemptedForUser.current = user.id;
-    void sendCode();
-  }, [busy, codeSent, error, loading, sendCode, staffRequired, user, verifiedUserId]);
 
   async function verifyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -234,8 +215,18 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
                 maxLength={6}
                 value={code}
                 onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                onPaste={(event) => {
+                  const pastedCode = extractEmailMfaCode(event.clipboardData.getData("text"));
+                  if (pastedCode) {
+                    event.preventDefault();
+                    setCode(pastedCode);
+                  }
+                }}
                 required
               />
+              <p className="text-xs text-muted-foreground">
+                You can paste the code directly from your email.
+              </p>
               <Button className="w-full" type="submit" disabled={busy || code.length !== 6}>
                 {busy ? "Verifying…" : "Verify and continue"}
               </Button>

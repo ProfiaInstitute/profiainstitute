@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { hasStaffEmailMfaVerification, requiresStaffMfa, type AppRole } from "@/lib/auth";
+import {
+  extractEmailMfaCode,
+  hasStaffEmailMfaVerification,
+  requiresStaffMfa,
+  type AppRole,
+} from "@/lib/auth";
 
 describe("staff MFA policy", () => {
   it("requires MFA for every staff role, including facilitators", () => {
@@ -28,5 +33,11 @@ describe("staff MFA policy", () => {
     expect(hasStaffEmailMfaVerification(true)).toBe(true);
     expect(hasStaffEmailMfaVerification(false)).toBe(false);
     expect(hasStaffEmailMfaVerification(null)).toBe(false);
+  });
+
+  it("extracts a six-digit code pasted from an email", () => {
+    expect(extractEmailMfaCode("Your one-time code is: 012345")).toBe("012345");
+    expect(extractEmailMfaCode("012345")).toBe("012345");
+    expect(extractEmailMfaCode("No code is included.")).toBeNull();
   });
 });

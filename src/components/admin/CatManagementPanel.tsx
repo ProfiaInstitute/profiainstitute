@@ -1671,6 +1671,13 @@ function CatResultCard({
                 KASNEB number: {attempt.kasnebNumber ?? "Not entered"} · Level:{" "}
                 {attempt.levelName ?? "Not recorded"}
               </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Tab visibility losses: {attempt.visibilityLossCount}
+                {attempt.lastVisibilityLossAt &&
+                  ` · Latest ${catDateTimeLabel(attempt.lastVisibilityLossAt)}`}
+                . Events may have legitimate causes and are for staff review only; they do not
+                trigger automatic grading penalties.
+              </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button
                   type="button"

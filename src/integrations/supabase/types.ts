@@ -2727,6 +2727,12 @@ export type Database = {
       log_auth_event: { Args: { _event: string }; Returns: undefined };
       remove_my_presence: { Args: never; Returns: undefined };
       staff_email_mfa_verified: { Args: never; Returns: boolean };
+      register_student_device_session: { Args: never; Returns: boolean };
+      student_device_session_is_current: { Args: never; Returns: boolean };
+      record_cat_visibility_loss: {
+        Args: { _attempt_id: string };
+        Returns: boolean;
+      };
       create_cat_assessment: {
         Args: {
           _closes_at: string;

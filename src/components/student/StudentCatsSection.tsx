@@ -87,6 +87,46 @@ export function StudentCatsSection({
   }, [kasnebNumber]);
 
   useEffect(() => {
+    const attemptId = activeAttempt?.id;
+    if (!attemptId || activeAttempt?.submittedAt) return;
+
+    let lastReportedAt = 0;
+    let disposed = false;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "hidden") return;
+      const occurredAt = Date.now();
+      if (occurredAt - lastReportedAt < 10_000) return;
+      lastReportedAt = occurredAt;
+
+      void (async () => {
+        try {
+          const { error } = await supabase.rpc("record_cat_visibility_loss", {
+            _attempt_id: attemptId,
+          });
+          if (error && !disposed) {
+            console.error("Could not record CAT visibility event:", error);
+            toast.error("CAT tab visibility could not be recorded", {
+              description: error.message,
+            });
+          }
+        } catch (error: unknown) {
+          if (disposed) return;
+          console.error("Could not record CAT visibility event:", error);
+          toast.error("CAT tab visibility could not be recorded", {
+            description: error instanceof Error ? error.message : "The monitoring request failed.",
+          });
+        }
+      })();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [activeAttempt?.id, activeAttempt?.submittedAt]);
+
+  useEffect(() => {
     if (!courseId) return;
     void (async () => {
       try {
@@ -402,6 +442,10 @@ export function StudentCatsSection({
           Your answers are saved as you choose them. You can submit only once; leaving this page
           does not stop the timer.
         </p>
+        <p className="rounded-md border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
+          Hiding this CAT page or switching tabs is recorded for staff review. These events can have
+          legitimate causes and do not automatically affect your mark.
+        </p>
         {(() => {
           const question = activeAttempt.questions[currentQuestionIndex];
           if (!question) return null;
@@ -597,9 +641,15 @@ function CatStudentCard({
         </p>
       ) : null}
       {!submitted && (isOpen || cat.inProgress) && (
-        <Button className="mt-4" disabled={busy} loading={busy} onClick={onStart}>
-          {busy ? "Opening CAT…" : cat.inProgress ? "Resume CAT" : "Start CAT"}
-        </Button>
+        <>
+          <p className="mt-4 text-xs text-muted-foreground">
+            CAT tab-visibility events are logged for staff review only; they do not automatically
+            affect your mark.
+          </p>
+          <Button className="mt-4" disabled={busy} loading={busy} onClick={onStart}>
+            {busy ? "Opening CAT…" : cat.inProgress ? "Resume CAT" : "Start CAT"}
+          </Button>
+        </>
       )}
     </article>
   );

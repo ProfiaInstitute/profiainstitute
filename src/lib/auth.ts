@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { User } from "@supabase/supabase-js";
+import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 export type AppRole =
@@ -28,6 +28,12 @@ export function hasStaffEmailMfaVerification(verified: boolean | null | undefine
   return verified === true;
 }
 
+export function extractEmailMfaCode(text: string) {
+  const labeledCode = text.match(/(?:one-time|verification|otp|code)[^\d]{0,50}(\d{6})/i);
+  const standaloneCode = text.match(/^\s*(\d{6})\s*$/);
+  return labeledCode?.[1] ?? standaloneCode?.[1] ?? null;
+}
+
 export function useUser() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,12 +42,67 @@ export function useUser() {
     let mounted = true;
     let authStateVersion = 0;
     const initialAuthStateVersion = authStateVersion;
+    const resolveSession = async (session: Session, version: number) => {
+      let activeSession: boolean | null = null;
+      let sessionError: Error | null = null;
+      try {
+        const result = await supabase.rpc("register_student_device_session");
+        activeSession = result.data;
+        sessionError = result.error;
+      } catch (reason) {
+        if (!mounted || version !== authStateVersion) return;
+        setError(
+          reason instanceof Error ? reason : new Error("Could not verify this student session."),
+        );
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+      if (!mounted || version !== authStateVersion) return;
+      if (sessionError) {
+        setError(sessionError);
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+      if (activeSession !== true) {
+        void supabase.auth
+          .signOut({ scope: "local" })
+          .then(({ error: signOutError }) => {
+            if (signOutError) {
+              console.error("Could not end the replaced student session:", signOutError);
+            }
+          })
+          .catch((reason: unknown) => {
+            console.error("Could not end the replaced student session:", reason);
+          });
+        setUser(null);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+      setUser(session.user);
+      setError(null);
+      setLoading(false);
+    };
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
       if (event === "INITIAL_SESSION") return;
       authStateVersion += 1;
-      setUser(session?.user ?? null);
       setError(null);
+      if (event === "SIGNED_OUT" || !session) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+      if (event === "SIGNED_IN") {
+        setUser(null);
+        setLoading(true);
+        const version = authStateVersion;
+        window.setTimeout(() => void resolveSession(session, version), 0);
+        return;
+      }
+      setUser(session.user);
       setLoading(false);
     });
 
@@ -72,7 +133,10 @@ export function useUser() {
           setUser(null);
           return;
         }
-        setUser(userData.user);
+        await resolveSession(
+          { ...sessionData.session, user: userData.user },
+          initialAuthStateVersion,
+        );
       })
       .catch((reason: unknown) => {
         if (!mounted) return;

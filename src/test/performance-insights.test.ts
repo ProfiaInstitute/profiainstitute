@@ -22,6 +22,8 @@ function attempt(
     submittedAt,
     score,
     maxScore,
+    visibilityLossCount: 0,
+    lastVisibilityLossAt: null,
     answers: [],
   };
 }
