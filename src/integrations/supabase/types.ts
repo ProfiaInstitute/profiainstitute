@@ -2476,6 +2476,9 @@ export type Database = {
           town: string | null;
           updated_at: string;
           user_id: string | null;
+          whatsapp_learning_opt_in: boolean;
+          whatsapp_learning_opt_in_at: string | null;
+          whatsapp_learning_opt_out_at: string | null;
         };
         Insert: {
           address?: string | null;
@@ -2503,6 +2506,9 @@ export type Database = {
           town?: string | null;
           updated_at?: string;
           user_id?: string | null;
+          whatsapp_learning_opt_in?: boolean;
+          whatsapp_learning_opt_in_at?: string | null;
+          whatsapp_learning_opt_out_at?: string | null;
         };
         Update: {
           address?: string | null;
@@ -2530,6 +2536,9 @@ export type Database = {
           town?: string | null;
           updated_at?: string;
           user_id?: string | null;
+          whatsapp_learning_opt_in?: boolean;
+          whatsapp_learning_opt_in_at?: string | null;
+          whatsapp_learning_opt_out_at?: string | null;
         };
         Relationships: [
           {
@@ -2717,6 +2726,7 @@ export type Database = {
       };
       log_auth_event: { Args: { _event: string }; Returns: undefined };
       remove_my_presence: { Args: never; Returns: undefined };
+      staff_email_mfa_verified: { Args: never; Returns: boolean };
       create_cat_assessment: {
         Args: {
           _closes_at: string;
@@ -3107,6 +3117,10 @@ export type Database = {
         Returns: undefined;
       };
       submit_application: { Args: { p: Json }; Returns: Json };
+      set_application_whatsapp_consent: {
+        Args: { _application_id: string; _enabled: boolean; _token: string };
+        Returns: undefined;
+      };
       submit_holiday_program_application: { Args: { p: Json }; Returns: string };
       submit_student_level_application: {
         Args: { _level_id: string; _message?: string | null };
@@ -3120,6 +3134,10 @@ export type Database = {
           _phone: string;
           _town: string;
         };
+        Returns: undefined;
+      };
+      update_my_learning_whatsapp_consent: {
+        Args: { _enabled: boolean };
         Returns: undefined;
       };
     };

@@ -24,15 +24,22 @@ export function requiresStaffMfa(roles: AppRole[] | undefined) {
   return roles?.some((role) => role !== "student") ?? false;
 }
 
+export function hasStaffEmailMfaVerification(verified: boolean | null | undefined) {
+  return verified === true;
+}
+
 export function useUser() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   useEffect(() => {
     let mounted = true;
+    let authStateVersion = 0;
+    const initialAuthStateVersion = authStateVersion;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
       if (event === "INITIAL_SESSION") return;
+      authStateVersion += 1;
       setUser(session?.user ?? null);
       setError(null);
       setLoading(false);
@@ -42,19 +49,24 @@ export function useUser() {
       .getSession()
       .then(async ({ data: sessionData, error: sessionError }) => {
         if (!mounted) return;
+        if (authStateVersion !== initialAuthStateVersion) return;
         if (sessionError) {
           setError(sessionError);
           setUser(null);
+          setLoading(false);
           return;
         }
         if (!sessionData.session) {
           setUser(null);
+          setError(null);
+          setLoading(false);
           return;
         }
         const { data: userData, error: userError } = await supabase.auth.getUser(
           sessionData.session.access_token,
         );
         if (!mounted) return;
+        if (authStateVersion !== initialAuthStateVersion) return;
         if (userError) {
           setError(userError);
           setUser(null);
@@ -64,6 +76,7 @@ export function useUser() {
       })
       .catch((reason: unknown) => {
         if (!mounted) return;
+        if (authStateVersion !== initialAuthStateVersion) return;
         setError(
           reason instanceof Error ? reason : new Error("Could not read the sign-in session."),
         );

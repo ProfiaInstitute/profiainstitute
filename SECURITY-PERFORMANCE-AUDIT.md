@@ -49,10 +49,10 @@ The most important confirmed issue is the dependency scan: **2 high and 1 modera
 
 Repository changes now include:
 
-- TOTP enrollment and verification for every account with a non-student role, including facilitators.
-- Migration `0063_staff_mfa_enforcement.sql`, which requires AAL2 for staff database/storage access and role checks. Apply it only alongside the application and Edge Function deployment so staff can enroll through the new gate.
+- Email OTP verification for every account with a non-student role, including facilitators.
+- Migration `0063_staff_mfa_enforcement.sql` originally required AAL2 for staff database/storage access. Migration `0069_staff_email_mfa.sql` replaces that check with a session-bound, server-verified email OTP record.
 - MFA checks in authenticated Supabase Edge Functions, including student-facing functions that may also be called by staff accounts.
 - A report-only CSP header for initial browser-side review; it does not block requests and no hosted report collector has been configured.
 - Vite, Zod, Seroval, Vitest, and TypeScript ESLint updates. `npm audit --omit=dev` reports no advisories. `npm audit` still reports four moderate findings through the legacy `drizzle-kit`/`@esbuild-kit` development dependency path; a blanket fix would downgrade the migration tool, so this remains for a compatible upstream fix.
 
-Before production rollout, apply and verify the migration in staging, test enrollment and supervised recovery for every staff role, confirm the Supabase Auth MFA settings, and verify host-level headers. Rate limiting, backups, restore tests, and alert delivery require configuration in the deployed Supabase/hosting environment and were not changed here.
+Before production rollout, apply and verify the email MFA migration and Edge Function together with the application in staging. Test code delivery, rate limits, session expiration, and supervised email recovery for every staff role, and verify host-level headers. Rate limiting, backups, restore tests, and alert delivery require configuration in the deployed Supabase/hosting environment and were not changed here.

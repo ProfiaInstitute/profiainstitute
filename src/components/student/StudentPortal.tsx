@@ -3530,6 +3530,7 @@ function ProfileSection({
   const [town, setTown] = useState(student.town ?? "");
   const [address, setAddress] = useState(student.address ?? "");
   const [busy, setBusy] = useState(false);
+  const [whatsappConsentBusy, setWhatsappConsentBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
@@ -3614,6 +3615,21 @@ function ProfileSection({
       refresh();
     }
   }
+  async function updateLearningWhatsappConsent(enabled: boolean) {
+    setWhatsappConsentBusy(true);
+    const { error } = await supabase.rpc("update_my_learning_whatsapp_consent", {
+      _enabled: enabled,
+    });
+    setWhatsappConsentBusy(false);
+    if (error) {
+      toast.error("Could not update WhatsApp preferences", { description: error.message });
+      return;
+    }
+    toast.success(
+      enabled ? "WhatsApp learning updates enabled" : "WhatsApp learning updates stopped",
+    );
+    refresh();
+  }
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
       <form onSubmit={save} className="space-y-4 rounded-xl border bg-card p-5 shadow-card">
@@ -3672,6 +3688,31 @@ function ProfileSection({
           {busy ? "Saving…" : "Save contact details"}
         </Button>
       </form>
+      <section className="h-fit rounded-xl border bg-card p-5 shadow-card">
+        <h2 className="font-semibold text-brand">WhatsApp learning updates</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Choose whether to receive WhatsApp notifications about new assignments and CATs. Email
+          notifications are not affected.
+        </p>
+        <label className="mt-4 flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={student.whatsapp_learning_opt_in}
+            disabled={whatsappConsentBusy || (!student.phone && !student.whatsapp_learning_opt_in)}
+            onChange={(event) => void updateLearningWhatsappConsent(event.target.checked)}
+          />
+          <span>
+            I agree to receive WhatsApp notifications about new learning materials, assignments, and
+            CATs at {student.phone || "the phone number in my profile"}.
+          </span>
+        </label>
+        {!student.phone && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Add a mobile number in your contact details before enabling WhatsApp updates.
+          </p>
+        )}
+      </section>
       <section className="h-fit rounded-xl border bg-card p-5 shadow-card">
         <h2 className="font-semibold text-brand">Student record</h2>
         <dl className="mt-4 space-y-3 text-sm">

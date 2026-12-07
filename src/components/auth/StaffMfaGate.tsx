@@ -1,42 +1,50 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { requiresStaffMfa, signOutWithAudit, useRoles, useUser } from "@/lib/auth";
-import { clearTrustedMfa, markMfaTrusted, readTrustedMfa } from "@/lib/staff-mfa-trust";
+import {
+  hasStaffEmailMfaVerification,
+  requiresStaffMfa,
+  signOutWithAudit,
+  useRoles,
+  useUser,
+} from "@/lib/auth";
 
 export function StaffMfaGate({ children }: { children: ReactNode }) {
   const { user } = useUser();
   const rolesQuery = useRoles(user?.id);
   const staffRequired = requiresStaffMfa(rolesQuery.data);
-  const [loading, setLoading] = useState(false);
-  const [aal2, setAal2] = useState(false);
-  const [factorId, setFactorId] = useState<string | null>(null);
-  const [qrCode, setQrCode] = useState<string | null>(null);
-  const [secret, setSecret] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [emailHint, setEmailHint] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mfaCheckId = useRef(0);
+  const autoSendAttemptedForUser = useRef<string | null>(null);
 
   const refreshMfaState = useCallback(async () => {
-    if (!user || !staffRequired) return;
+    const checkId = ++mfaCheckId.current;
+    if (!user || !staffRequired) {
+      setVerifiedUserId(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
+    setVerifiedUserId(null);
     try {
-      const [assurance, factors] = await Promise.all([
-        supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
-        supabase.auth.mfa.listFactors(),
-      ]);
-      if (assurance.error) throw assurance.error;
-      if (factors.error) throw factors.error;
-      const verifiedNow = assurance.data.currentLevel === "aal2";
-      if (verifiedNow) markMfaTrusted(user.id);
-      setAal2(verifiedNow || readTrustedMfa(user.id));
-      setFactorId(factors.data.totp.find((factor) => factor.status === "verified")?.id ?? null);
+      const { data: verified, error: verifyError } = await supabase.rpc("staff_email_mfa_verified");
+      if (checkId !== mfaCheckId.current) return;
+      if (verifyError) throw verifyError;
+      setVerifiedUserId(hasStaffEmailMfaVerification(verified) ? user.id : null);
     } catch (reason) {
+      if (checkId !== mfaCheckId.current) return;
+      setVerifiedUserId(null);
       setError(reason instanceof Error ? reason.message : "Could not verify your MFA status.");
     } finally {
-      setLoading(false);
+      if (checkId === mfaCheckId.current) setLoading(false);
     }
   }, [staffRequired, user]);
 
@@ -44,64 +52,94 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
     void refreshMfaState();
   }, [refreshMfaState]);
 
-  async function beginEnrollment() {
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        mfaCheckId.current += 1;
+        autoSendAttemptedForUser.current = null;
+        setLoading(false);
+        setVerifiedUserId(null);
+        setCode("");
+        setCodeSent(false);
+        setEmailHint("");
+        setError(null);
+        return;
+      }
+      if (event === "SIGNED_IN") {
+        autoSendAttemptedForUser.current = null;
+        setCode("");
+        setCodeSent(false);
+        setEmailHint("");
+      }
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+        window.setTimeout(() => void refreshMfaState(), 0);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [refreshMfaState]);
+
+  const sendCode = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
-      if (listError) throw listError;
-      for (const factor of factors.totp.filter((item) => item.status !== "verified")) {
-        const { error: removeError } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
-        if (removeError) throw removeError;
-      }
-
-      const { data, error: enrollError } = await supabase.auth.mfa.enroll({
-        factorType: "totp",
-        friendlyName: "Profia Institute staff",
+      const { data, error: sendError } = await supabase.functions.invoke("staff-email-mfa", {
+        body: { action: "send" },
       });
-      if (enrollError) throw enrollError;
-      if (!data.totp) throw new Error("The authenticator setup could not be created.");
-      setFactorId(data.id);
-      setQrCode(data.totp.qr_code);
-      setSecret(data.totp.secret);
+      if (sendError) throw sendError;
+      if (!data || data.success !== true) {
+        throw new Error("The verification email could not be sent.");
+      }
+      setEmailHint(typeof data.email_hint === "string" ? data.email_hint : "your verified email");
+      setCodeSent(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not start MFA enrollment.");
+      setError(await functionErrorMessage(reason, "Could not send the verification email."));
     } finally {
       setBusy(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (
+      !user ||
+      !staffRequired ||
+      loading ||
+      verifiedUserId === user.id ||
+      codeSent ||
+      busy ||
+      error ||
+      autoSendAttemptedForUser.current === user.id
+    ) {
+      return;
+    }
+    autoSendAttemptedForUser.current = user.id;
+    void sendCode();
+  }, [busy, codeSent, error, loading, sendCode, staffRequired, user, verifiedUserId]);
 
   async function verifyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!factorId) return;
+    if (code.length !== 6) return;
     setBusy(true);
     setError(null);
     try {
-      const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({
-        factorId,
-      });
-      if (challengeError) throw challengeError;
-      const { error: verifyError } = await supabase.auth.mfa.verify({
-        factorId,
-        challengeId: challenge.id,
-        code: code.replace(/\D/g, ""),
+      const { data, error: verifyError } = await supabase.functions.invoke("staff-email-mfa", {
+        body: { action: "verify", code },
       });
       if (verifyError) throw verifyError;
+      if (!data || data.success !== true) {
+        throw new Error("That code was not accepted. Request a new code and try again.");
+      }
       setCode("");
-      setQrCode(null);
-      setSecret(null);
       await refreshMfaState();
+      setCodeSent(false);
+      setEmailHint("");
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "The authenticator code was not accepted.",
-      );
+      setError(await functionErrorMessage(reason, "The email verification code was not accepted."));
     } finally {
       setBusy(false);
     }
   }
 
   async function signOut() {
-    if (user) clearTrustedMfa(user.id);
     const result = await signOutWithAudit("global");
     if (result.error) {
       setError(
@@ -115,13 +153,42 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
   if (!user) return <>{children}</>;
   if (rolesQuery.error) {
     return (
-      <SecurityMessage
-        title="Could not verify your staff security"
-        detail={rolesQuery.error.message}
-        onRetry={() => void rolesQuery.refetch()}
-        onSignOut={() => void signOut()}
-      />
+      <div className="flex min-h-[60vh] items-center justify-center px-4 py-10">
+        <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-6 shadow-card">
+          <h1 className="text-xl font-semibold text-brand">Could not verify your staff security</h1>
+          <p role="alert" className="text-sm text-muted-foreground">
+            {rolesQuery.error.message}
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" onClick={() => void rolesQuery.refetch()}>
+              Retry
+            </Button>
+            <Button type="button" variant="outline" onClick={() => void signOut()}>
+              Sign out
+            </Button>
+          </div>
+        </section>
+      </div>
     );
+  }
+
+  async function functionErrorMessage(reason: unknown, fallback: string) {
+    if (
+      reason &&
+      typeof reason === "object" &&
+      "context" in reason &&
+      reason.context instanceof Response
+    ) {
+      try {
+        const body: unknown = await reason.context.clone().json();
+        if (body && typeof body === "object" && "error" in body && typeof body.error === "string") {
+          return body.error;
+        }
+      } catch {
+        return reason instanceof Error ? reason.message : fallback;
+      }
+    }
+    return reason instanceof Error ? reason.message : fallback;
   }
   if (rolesQuery.isLoading || loading) {
     return (
@@ -130,17 +197,7 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (!staffRequired || aal2) return <>{children}</>;
-  if (error && !factorId && !qrCode) {
-    return (
-      <SecurityMessage
-        title="Could not verify your staff security"
-        detail={error}
-        onRetry={() => void refreshMfaState()}
-        onSignOut={() => void signOut()}
-      />
-    );
-  }
+  if (!staffRequired || verifiedUserId === user.id) return <>{children}</>;
 
   return (
     <div className="flex min-h-[70vh] items-center justify-center bg-muted/30 px-4 py-10">
@@ -154,52 +211,48 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
             Multi-factor authentication required
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Staff accounts must verify with an authenticator app before using the portal.
+            Enter the one-time code sent to your verified staff email address.
           </p>
         </div>
 
-        {qrCode && (
-          <div className="space-y-3 rounded-xl border bg-background p-4">
-            <p className="text-sm font-medium">Scan this QR code with an authenticator app.</p>
-            <img className="mx-auto h-48 w-48" src={qrCode} alt="Authenticator setup QR code" />
-            {secret && (
-              <p className="break-all text-xs text-muted-foreground">
-                Manual setup key: <span className="font-mono">{secret}</span>
-              </p>
-            )}
-          </div>
-        )}
-
-        {factorId ? (
-          <form onSubmit={(event) => void verifyCode(event)} className="space-y-3">
-            <label htmlFor="staff-mfa-code" className="text-sm font-medium">
-              {qrCode
-                ? "Enter the 6-digit code to finish setup"
-                : "Enter your 6-digit authenticator code"}
-            </label>
-            <Input
-              id="staff-mfa-code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-              required
-            />
-            <Button className="w-full" type="submit" disabled={busy || code.length !== 6}>
-              {busy ? "Verifying…" : qrCode ? "Enable MFA" : "Verify and continue"}
+        {codeSent ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              A verification code was sent to <span className="font-medium">{emailHint}</span>. It
+              expires in 10 minutes.
+            </p>
+            <form onSubmit={(event) => void verifyCode(event)} className="space-y-3">
+              <label htmlFor="staff-mfa-code" className="text-sm font-medium">
+                6-digit email code
+              </label>
+              <Input
+                id="staff-mfa-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                required
+              />
+              <Button className="w-full" type="submit" disabled={busy || code.length !== 6}>
+                {busy ? "Verifying…" : "Verify and continue"}
+              </Button>
+            </form>
+            <Button
+              className="w-full"
+              type="button"
+              variant="outline"
+              onClick={() => void sendCode()}
+              disabled={busy}
+            >
+              {busy ? "Sending…" : "Resend code"}
             </Button>
-          </form>
+          </>
         ) : (
-          <Button
-            className="w-full"
-            type="button"
-            onClick={() => void beginEnrollment()}
-            disabled={busy}
-          >
-            {busy ? "Preparing setup…" : "Set up authenticator"}
+          <Button className="w-full" type="button" onClick={() => void sendCode()} disabled={busy}>
+            {busy ? "Sending verification code…" : "Send verification code"}
           </Button>
         )}
 
@@ -212,40 +265,9 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
           Sign out
         </Button>
         <p className="text-center text-xs text-muted-foreground">
-          Lost your authenticator? Contact the institute administrator through a verified channel
-          for a supervised reset. Never share your password or setup key.
+          Never share your verification code. If you cannot access your staff email, contact the
+          institute administrator through a verified channel.
         </p>
-      </section>
-    </div>
-  );
-}
-
-function SecurityMessage({
-  title,
-  detail,
-  onRetry,
-  onSignOut,
-}: {
-  title: string;
-  detail: string;
-  onRetry: () => void;
-  onSignOut: () => void;
-}) {
-  return (
-    <div className="flex min-h-[60vh] items-center justify-center px-4 py-10">
-      <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-6 shadow-card">
-        <h1 className="text-xl font-semibold text-brand">{title}</h1>
-        <p role="alert" className="text-sm text-muted-foreground">
-          {detail}
-        </p>
-        <div className="flex gap-2">
-          <Button type="button" onClick={onRetry}>
-            Retry
-          </Button>
-          <Button type="button" variant="outline" onClick={onSignOut}>
-            Sign out
-          </Button>
-        </div>
       </section>
     </div>
   );

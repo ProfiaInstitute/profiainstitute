@@ -1881,6 +1881,18 @@ a JPG, PNG, or WebP image up to 3 MB from **My profile**. Photos appear in the
 student portal and staff student directory using expiring signed URLs. The
 Audit Log is read-only and displays actor names, summarized changes, and times.
 
+### Staff email multi-factor authentication
+
+Apply `drizzle/migrations/0069_staff_email_mfa.sql` after migration 0068, then
+deploy `supabase/functions/staff-email-mfa`. Staff sign-ins are verified by a
+single-use six-digit code sent to the account's confirmed email through the
+existing Resend configuration (`RESEND_API_KEY` and `SCHOOL_EMAIL_FROM`). Codes
+expire after 10 minutes, are limited to five verification attempts, and can be
+requested at most three times in 15 minutes. A successful verification is
+bound to the current Supabase session for 30 days; a new sign-in requires a
+new code. Database row-level security and privileged Edge Functions check this
+server-side verification record, so the email prompt is not a client-only gate.
+
 ### Course levels, units, fees, and online learners
 
 Apply `drizzle/migrations/0025_course_levels_and_online_students.sql` after
@@ -1901,10 +1913,9 @@ sections.
 ### Admission email and WhatsApp notifications
 
 Apply `drizzle/migrations/0026_application_admission_notifications.sql` after
-migration `0025_course_levels_and_online_students.sql`. It queues email and
-WhatsApp notifications whenever an application status changes, including
-**Submitted**, **Under review**, **Accepted**, **Rejected**, **Waitlisted**,
-**More information required**, and **Enrolled**.
+migration `0025_course_levels_and_online_students.sql`. Application emails are
+queued for progress updates; WhatsApp status notifications are sent only when
+the applicant has explicitly opted in.
 
 Apply `drizzle/migrations/0066_admission_progress_accounts_and_emails.sql` after
 the existing admissions migrations. It reworks the submission and status triggers
@@ -1927,9 +1938,10 @@ migration `0036_immediate_cats_and_shuffled_options.sql`, then apply
 assignment or creating a CAT queues notifications only for active enrollments
 in the matching course, unit, and level. CAT opening emails are scheduled for
 the configured opening time; results are emailed only to the student whose
-matching unit result is published. Student learning notifications are
-email-only and deduplicated per event, student, and channel. Delivery failures
-are retried up to five times.
+matching unit result is published. Student learning emails are always sent;
+WhatsApp assignment/CAT notifications are added only for students who opt in
+from their portal profile. Notifications are deduplicated per event, student,
+and channel, and delivery failures are retried up to five times.
 
 Apply `drizzle/migrations/0067_learning_material_level_targets.sql` before
 publishing newly targeted learning materials. Admins choose a course, level,
@@ -1937,6 +1949,14 @@ and unit for each class; optional additional class targets reuse the uploaded
 file while student row-level and storage policies restrict access to matching
 course-level enrollments. Legacy materials without level targets remain
 available to students enrolled in their course.
+
+Apply `drizzle/migrations/0068_whatsapp_consent.sql` after migration 0067.
+It adds separate consent records for applicant status messages and student
+learning messages, records opt-in/opt-out timestamps, and suppresses queued
+WhatsApp messages where consent is absent or withdrawn. The application form
+offers optional WhatsApp status updates; enrolled students can opt in or out of
+learning updates from their profile. Previously queued, undelivered WhatsApp
+messages are suppressed by this migration rather than sent retroactively.
 
 Deploy `supabase/functions/send-application-notifications` and configure these
 Edge Function secrets: `RESEND_API_KEY`, `SCHOOL_EMAIL_FROM`,

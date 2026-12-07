@@ -100,6 +100,8 @@ export function OnlineApplication({
   });
   const [submitting, setSubmitting] = useState(false);
   const [applicationNumber, setApplicationNumber] = useState("");
+  const [whatsappStatusOptIn, setWhatsappStatusOptIn] = useState(false);
+  const [whatsappConsentSaveError, setWhatsappConsentSaveError] = useState("");
   const [selectedUnitIds, setSelectedUnitIds] = useState<string[]>([]);
   const [submittedApplication, setSubmittedApplication] = useState<SubmittedApplication | null>(
     null,
@@ -233,6 +235,21 @@ export function OnlineApplication({
       );
       return;
     }
+    if (whatsappStatusOptIn && applicationId && uploadToken) {
+      const { error: consentError } = await supabase.rpc("set_application_whatsapp_consent", {
+        _application_id: applicationId,
+        _token: uploadToken,
+        _enabled: true,
+      });
+      if (consentError) {
+        setWhatsappConsentSaveError(consentError.message);
+        toast.error("Application received, but WhatsApp consent could not be saved", {
+          description: consentError.message,
+        });
+      }
+    } else if (whatsappStatusOptIn) {
+      setWhatsappConsentSaveError("Your application verification details were unavailable.");
+    }
     if (applicationId && uploadToken) {
       const { error: unitsError } = await supabase.rpc("save_application_unit_selections", {
         _application_id: applicationId,
@@ -354,6 +371,16 @@ export function OnlineApplication({
         <p className="mt-4 text-xs text-muted-foreground">
           A confirmation message has been queued for {values.email}.
         </p>
+        {whatsappStatusOptIn && !whatsappConsentSaveError && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Your opt-in to WhatsApp application updates has been recorded.
+          </p>
+        )}
+        {whatsappConsentSaveError && (
+          <p role="alert" className="mt-2 text-xs text-destructive">
+            WhatsApp opt-in was not recorded: {whatsappConsentSaveError}
+          </p>
+        )}
       </section>
     );
   }
@@ -771,6 +798,18 @@ export function OnlineApplication({
       <p className="text-xs text-muted-foreground">
         Your information will be used by Profia Institute to process your application.
       </p>
+      <label className="flex items-start gap-3 rounded-lg border p-4 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={whatsappStatusOptIn}
+          onChange={(event) => setWhatsappStatusOptIn(event.target.checked)}
+        />
+        <span>
+          I agree to receive optional WhatsApp messages at the phone number above about my
+          application status. I can withdraw this consent by contacting admissions.
+        </span>
+      </label>
       <Button
         type="submit"
         disabled={submitting || !options.data?.courses.length}

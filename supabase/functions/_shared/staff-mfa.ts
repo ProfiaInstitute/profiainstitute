@@ -30,18 +30,42 @@ export async function checkStaffMfa(
 
     const { data, error } = await supabase.auth.getClaims(accessToken);
     if (error) {
-      console.error("Could not verify the staff MFA assurance level:", error.message);
+      console.error("Could not verify the staff email MFA session:", error.message);
       return {
         allowed: false,
         status: 500,
         error: "Could not verify staff security requirements.",
       };
     }
-    if (data.claims?.aal !== "aal2") {
+    const sessionId = data.claims?.session_id;
+    if (typeof sessionId !== "string" || !sessionId) {
       return {
         allowed: false,
         status: 403,
         error: "Staff accounts must complete multi-factor authentication before continuing.",
+      };
+    }
+
+    const { data: verifiedSession, error: sessionError } = await supabase
+      .from("staff_email_mfa_sessions")
+      .select("verified_until")
+      .eq("user_id", userId)
+      .eq("session_id", sessionId)
+      .gt("verified_until", new Date().toISOString())
+      .maybeSingle();
+    if (sessionError) {
+      console.error("Could not verify the staff email MFA record:", sessionError.message);
+      return {
+        allowed: false,
+        status: 500,
+        error: "Could not verify staff security requirements.",
+      };
+    }
+    if (!verifiedSession) {
+      return {
+        allowed: false,
+        status: 403,
+        error: "Staff accounts must complete email verification before continuing.",
       };
     }
     return { allowed: true };
