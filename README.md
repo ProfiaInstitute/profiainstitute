@@ -1592,11 +1592,18 @@ Use clean URLs:
 
 Public routes define server-rendered titles, descriptions, canonicals, and social
 metadata through `seo()` in `src/lib/site.ts`. Private admin, student, facilitator,
-and application-status routes are marked `noindex,nofollow`. Keep `public/robots.txt`
-and `public/sitemap.xml` aligned with public routes; do not add portal URLs or
+and application-status routes are marked `noindex,nofollow`. `public/robots.txt`
+points to the dynamic `/sitemap.xml` server route, which includes the approved
+public routes and currently published articles; do not add portal URLs or
 query-string variants to the sitemap. The business page includes links to KASNEB's
 official qualification pages and notes that intakes and eligibility must be
 confirmed with admissions.
+
+If PostgREST reports `permission denied for function
+enforce_student_device_session`, apply
+`drizzle/migrations/0072_restore_postgrest_hook_execute.sql` after migrations
+0070–0071. The pre-request hook must be executable by PostgREST's
+`authenticator` role so that it can enforce student sessions for API requests.
 
 After deploying SEO changes, verify the production URLs and sitemap, add the
 canonical site property to Google Search Console, submit

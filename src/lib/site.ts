@@ -184,11 +184,13 @@ export const FACILITY_LOCATION = {
 } as const;
 
 export function seo(title: string, description: string, path: string, image?: string) {
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const pathWithLeadingSlash = path.startsWith("/") ? path : `/${path}`;
+  const normalizedPath =
+    pathWithLeadingSlash === "/" ? "/" : pathWithLeadingSlash.replace(/\/+$/, "");
   const canonicalUrl = `${SITE_URL}${normalizedPath}`;
   const socialImage = image?.startsWith("http")
     ? image
-    : `${SITE_URL}${image ? (image.startsWith("/") ? image : `/${image}`) : "/images/logo.png"}`;
+    : `${SITE_URL}${image ? (image.startsWith("/") ? image : `/${image}`) : "/images/profia_school.webp"}`;
   const isPrivateRoute =
     normalizedPath === "/admin" ||
     normalizedPath.startsWith("/student") ||

@@ -1030,6 +1030,9 @@ export type PublicArticle = Pick<
   | "attachment_type"
   | "author"
   | "published_at"
+  | "meta_title"
+  | "meta_description"
+  | "og_image"
 >;
 
 export function ArticleDetailPage({ article }: { article: PublicArticle | null }) {

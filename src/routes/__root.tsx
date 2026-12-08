@@ -180,9 +180,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "author", content: "Profia Institute" },
       { property: "og:site_name", content: "Profia Institute" },
-      { property: "og:image", content: "https://www.profiainstitute.com/images/logo.png" },
+      {
+        property: "og:image",
+        content: "https://www.profiainstitute.com/images/profia_school.webp",
+      },
       { property: "og:image:alt", content: "Profia Institute, Homa Bay" },
-      { name: "twitter:image", content: "https://www.profiainstitute.com/images/logo.png" },
+      {
+        name: "twitter:image",
+        content: "https://www.profiainstitute.com/images/profia_school.webp",
+      },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

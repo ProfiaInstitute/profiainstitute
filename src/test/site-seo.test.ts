@@ -52,4 +52,13 @@ describe("site SEO metadata", () => {
     });
     expect(metaContent(metadata, { name: "description" })).toHaveLength(160);
   });
+
+  it("removes trailing slashes from canonical paths", () => {
+    const metadata = seo("Articles", "News from Profia Institute.", "/articles/");
+
+    expect(metadata.links).toContainEqual({
+      rel: "canonical",
+      href: `${SITE_URL}/articles`,
+    });
+  });
 });

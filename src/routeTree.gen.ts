@@ -25,6 +25,7 @@ import { Route as HolidayProgramRouteImport } from './routes/holiday-program'
 import { Route as HospitalityRouteImport } from './routes/hospitality'
 import { Route as IctRouteImport } from './routes/ict'
 import { Route as OnlineCoursesRouteImport } from './routes/online-courses'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as TechHubRouteImport } from './routes/tech-hub'
 import { Route as ArticlesIndexRouteImport } from './routes/articles.index'
@@ -110,6 +111,11 @@ const OnlineCoursesRoute = OnlineCoursesRouteImport.update({
   path: '/online-courses',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StudentRoute = StudentRouteImport.update({
   id: '/student',
   path: '/student',
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/hospitality': typeof HospitalityRoute
   '/ict': typeof IctRoute
   '/online-courses': typeof OnlineCoursesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/student': typeof StudentRoute
   '/tech-hub': typeof TechHubRoute
   '/articles/$slug': typeof ArticlesSlugRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/hospitality': typeof HospitalityRoute
   '/ict': typeof IctRoute
   '/online-courses': typeof OnlineCoursesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/student': typeof StudentRoute
   '/tech-hub': typeof TechHubRoute
   '/articles/$slug': typeof ArticlesSlugRoute
@@ -193,6 +201,7 @@ export interface FileRoutesById {
   '/hospitality': typeof HospitalityRoute
   '/ict': typeof IctRoute
   '/online-courses': typeof OnlineCoursesRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/student': typeof StudentRoute
   '/tech-hub': typeof TechHubRoute
   '/articles/$slug': typeof ArticlesSlugRoute
@@ -217,6 +226,7 @@ export interface FileRouteTypes {
     | '/hospitality'
     | '/ict'
     | '/online-courses'
+    | '/sitemap.xml'
     | '/student'
     | '/tech-hub'
     | '/articles/$slug'
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
     | '/hospitality'
     | '/ict'
     | '/online-courses'
+    | '/sitemap.xml'
     | '/student'
     | '/tech-hub'
     | '/articles/$slug'
@@ -261,6 +272,7 @@ export interface FileRouteTypes {
     | '/hospitality'
     | '/ict'
     | '/online-courses'
+    | '/sitemap.xml'
     | '/student'
     | '/tech-hub'
     | '/articles/$slug'
@@ -284,6 +296,7 @@ export interface RootRouteChildren {
   HospitalityRoute: typeof HospitalityRoute
   IctRoute: typeof IctRoute
   OnlineCoursesRoute: typeof OnlineCoursesRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StudentRoute: typeof StudentRoute
   TechHubRoute: typeof TechHubRoute
   ArticlesSlugRoute: typeof ArticlesSlugRoute
@@ -404,6 +417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnlineCoursesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/student': {
       id: '/student'
       path: '/student'
@@ -452,6 +472,7 @@ const rootRouteChildren: RootRouteChildren = {
   HospitalityRoute: HospitalityRoute,
   IctRoute: IctRoute,
   OnlineCoursesRoute: OnlineCoursesRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   StudentRoute: StudentRoute,
   TechHubRoute: TechHubRoute,
   ArticlesSlugRoute: ArticlesSlugRoute,

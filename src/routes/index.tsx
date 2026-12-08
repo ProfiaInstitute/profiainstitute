@@ -30,7 +30,7 @@ export const Route = createFileRoute("/")({
   head: () => {
     const pageHead = seo(
       "Profia Institute | TVET College & KASNEB Centre, Homa Bay",
-      "Profia Institute is a TVET college and approved KASNEB exam centre in Homa Bay, offering professional, business, ICT, hospitality, engineering and cosmetology training.",
+      "Explore CPA, KASNEB, TVET, ICT, business, hospitality and technical training at Profia Institute in Homa Bay, Kenya. Apply online or contact admissions.",
       "/",
     );
     return {

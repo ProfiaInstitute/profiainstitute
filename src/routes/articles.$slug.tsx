@@ -8,7 +8,7 @@ export const Route = createFileRoute("/articles/$slug")({
     const { data, error } = await supabase
       .from("articles")
       .select(
-        "slug,title,excerpt,content,featured_image,attachment_url,attachment_type,author,published_at",
+        "slug,title,excerpt,content,featured_image,attachment_url,attachment_type,author,published_at,meta_title,meta_description,og_image",
       )
       .eq("slug", params.slug)
       .or(
@@ -21,11 +21,15 @@ export const Route = createFileRoute("/articles/$slug")({
   head: ({ loaderData, params }) => {
     const article = loaderData;
     return seo(
-      article?.title ? `${article.title} — Profia Institute` : "Institute News — Profia Institute",
-      article?.excerpt ||
+      article?.meta_title ||
+        (article?.title
+          ? `${article.title} — Profia Institute`
+          : "Institute News — Profia Institute"),
+      article?.meta_description ||
+        article?.excerpt ||
         `Read news, updates and stories from Profia Institute in Homa Bay. Article: ${params.slug.replaceAll("-", " ")}.`,
       `/articles/${encodeURIComponent(params.slug)}`,
-      article?.featured_image ?? undefined,
+      article?.og_image ?? article?.featured_image ?? undefined,
     );
   },
   component: ArticleRoute,

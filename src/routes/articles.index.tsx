@@ -7,7 +7,7 @@ export const Route = createFileRoute("/articles/")({
     seo(
       "News and Updates — Profia Institute Homa Bay",
       "Read news, student stories, training updates and announcements from Profia Institute in Homa Bay, Kenya.",
-      "/articles/",
+      "/articles",
     ),
   component: ArticlesPage,
 });
