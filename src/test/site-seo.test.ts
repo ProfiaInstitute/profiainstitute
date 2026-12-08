@@ -25,6 +25,9 @@ describe("site SEO metadata", () => {
     expect(metaContent(metadata, { name: "robots" })).toBe("index,follow");
     expect(metaContent(metadata, { name: "googlebot" })).toContain("max-image-preview:large");
     expect(metaContent(metadata, { property: "og:url" })).toBe(`${SITE_URL}/contact`);
+    expect(metaContent(metadata, { property: "og:image" })).toBe(
+      `${SITE_URL}/images/profia_school.webp`,
+    );
     expect(metaContent(metadata, { name: "description" })).toBe(
       "Visit Profia Institute in Homa Bay.",
     );
