@@ -69,8 +69,8 @@ export function AdminKeywordSearch({ onNavigate }: { onNavigate: (section: strin
   }
 
   return (
-    <section className="rounded-xl border bg-card p-4 shadow-sm">
-      <form className="flex flex-col gap-2 sm:flex-row" onSubmit={submit}>
+    <section className="border-b pb-3">
+      <form className="flex max-w-3xl items-center gap-2" onSubmit={submit}>
         <label className="sr-only" htmlFor="admin-record-search">
           Search system records by keyword
         </label>
@@ -82,23 +82,24 @@ export function AdminKeywordSearch({ onNavigate }: { onNavigate: (section: strin
           <Input
             id="admin-record-search"
             autoComplete="off"
-            className="pl-9"
+            className="h-9 border-border/70 bg-background pl-9 text-sm shadow-none"
             maxLength={100}
             placeholder="Search students, staff, courses, inventory…"
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
           />
         </div>
-        <Button type="submit" disabled={searchMutation.isPending}>
+        <Button className="h-9 shrink-0 px-3" type="submit" disabled={searchMutation.isPending}>
+          <Search className="mr-2 h-4 w-4" aria-hidden="true" />
           {searchMutation.isPending ? "Searching…" : "Search"}
         </Button>
         {searchMutation.data && (
-          <Button type="button" variant="outline" onClick={clearSearch}>
+          <Button className="h-9 shrink-0" type="button" variant="outline" onClick={clearSearch}>
             Clear results
           </Button>
         )}
       </form>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-1.5 text-xs text-muted-foreground">
         Enter at least three letters or numbers. Search runs only when submitted, not while typing.
         Results respect your staff role.
       </p>

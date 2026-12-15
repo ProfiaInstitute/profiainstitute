@@ -6,11 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { useGeneral } from "@/lib/site";
 import {
   createSystemHealthDocx,
   createSystemHealthPdf,
+  mergeSystemHealthCapacity,
   parseSystemHealthReport,
   type ReportStatus,
+  type SystemHealthBranding,
   type SystemHealthReport,
 } from "@/lib/system-health-report";
 import type { Json } from "@/integrations/supabase/types";
@@ -62,35 +65,112 @@ function parseSupportSessions(value: Json): OwnerSupportSession[] {
 }
 
 function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1000) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
+  let value = bytes / 1000;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
     unit += 1;
   }
   return `${value.toFixed(1)} ${units[unit]}`;
 }
 
-function downloadReport(report: SystemHealthReport, format: "pdf" | "docx") {
-  const contents =
-    format === "pdf" ? createSystemHealthPdf(report) : createSystemHealthDocx(report);
+async function loadLogoDataUrl(logoUrl: string) {
+  const response = await fetch(new URL(logoUrl, window.location.origin));
+  if (!response.ok) throw new Error(`Could not load the institution logo (${response.status}).`);
+  const bitmap = await createImageBitmap(await response.blob());
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    bitmap.close();
+    throw new Error("Could not prepare the institution logo for the report.");
+  }
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return canvas.toDataURL("image/png");
+}
+
+function downloadReport(report: SystemHealthReport, format: "pdf" | "docx", contents: Uint8Array) {
   const mimeType =
     format === "pdf"
       ? "application/pdf"
       : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-  const url = URL.createObjectURL(new Blob([contents], { type: mimeType }));
+  const blobContents = new ArrayBuffer(contents.byteLength);
+  new Uint8Array(blobContents).set(contents);
+  const url = URL.createObjectURL(new Blob([blobContents], { type: mimeType }));
   const link = document.createElement("a");
   link.href = url;
   link.download = `system-health-${new Date(report.generated_at).toISOString().slice(0, 10)}.${format}`;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function statusVariant(status: ReportStatus): "default" | "secondary" | "destructive" {
-  if (status === "critical") return "destructive";
-  return status === "attention" ? "default" : "secondary";
+function CapacityCard({
+  title,
+  status,
+  used,
+  capacity,
+  remaining,
+  usagePercent,
+}: {
+  title: string;
+  status: ReportStatus;
+  used: number;
+  capacity: number;
+  remaining: number;
+  usagePercent: number;
+}) {
+  const progressColor =
+    status === "critical"
+      ? "bg-red-600"
+      : status === "attention"
+        ? "bg-amber-500"
+        : "bg-emerald-600";
+  return (
+    <article className="rounded-lg border bg-background p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <Badge variant="outline" className={healthStatusClass(status)}>
+          {status.toUpperCase()}
+        </Badge>
+      </div>
+      <div className="mt-3 flex items-baseline justify-between gap-3">
+        <p className="text-sm font-medium">
+          {formatBytes(used)}{" "}
+          <span className="text-muted-foreground">of {formatBytes(capacity)}</span>
+        </p>
+        <p className="text-xs tabular-nums text-muted-foreground">{usagePercent.toFixed(1)}%</p>
+      </div>
+      <div
+        className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+        role="meter"
+        aria-label={`${title} used`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.min(100, Math.max(0, usagePercent))}
+        aria-valuetext={`${usagePercent.toFixed(1)} percent used`}
+      >
+        <div
+          className={`h-full rounded-full transition-[width] ${progressColor}`}
+          style={{ width: `${Math.min(100, Math.max(0, usagePercent))}%` }}
+        />
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {formatBytes(remaining)} remaining · Green below 80%, amber from 80%, red at capacity.
+      </p>
+    </article>
+  );
+}
+
+function healthStatusClass(status: ReportStatus) {
+  if (status === "critical")
+    return "border-red-600/30 bg-red-50 text-red-800 dark:bg-red-950/30 dark:text-red-300";
+  if (status === "attention")
+    return "border-amber-600/30 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-300";
+  return "border-emerald-600/30 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300";
 }
 
 export function SystemOwnerPanel({
@@ -104,12 +184,19 @@ export function SystemOwnerPanel({
   const [snapshot, setSnapshot] = useState<Json | null>(null);
   const [exportReason, setExportReason] = useState("");
   const [exportingReport, setExportingReport] = useState(false);
+  const general = useGeneral();
   const reportQuery = useQuery({
     queryKey: ["admin", "system-health-report"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_system_health_report");
-      if (error) throw error;
-      return parseSystemHealthReport(data);
+      const [reportResult, capacityResult] = await Promise.all([
+        supabase.rpc("get_system_health_report"),
+        supabase.rpc("get_system_health_capacity_report"),
+      ]);
+      if (reportResult.error) throw reportResult.error;
+      if (capacityResult.error) throw capacityResult.error;
+      return parseSystemHealthReport(
+        mergeSystemHealthCapacity(reportResult.data, capacityResult.data),
+      );
     },
   });
   const supportSessionsQuery = useQuery({
@@ -149,11 +236,23 @@ export function SystemOwnerPanel({
     }
     setExportingReport(true);
     try {
+      const branding: SystemHealthBranding = {
+        institutionName: general.institution_name,
+        tagline: general.tagline ?? "",
+        address: general.address,
+        email: general.email,
+        phones: general.phones,
+      };
+      const logoDataUrl = await loadLogoDataUrl(general.logo_url);
+      const contents =
+        format === "pdf"
+          ? createSystemHealthPdf(report, branding, logoDataUrl)
+          : createSystemHealthDocx(report, branding, logoDataUrl);
       const { error } = await supabase.rpc("record_system_report_export", {
         _reason: exportReason.trim(),
       });
       if (error) throw error;
-      downloadReport(report, format);
+      downloadReport(report, format, contents);
       setExportReason("");
       toast.success(`System report downloaded as ${format.toUpperCase()}`, {
         description: "The export reason was recorded in the system audit log.",
@@ -213,7 +312,7 @@ export function SystemOwnerPanel({
               <Badge variant={isAuditor ? "outline" : "secondary"}>
                 {isAuditor ? "Read-only auditor" : "God Mode · System Owner"}
               </Badge>
-              <Badge variant={statusVariant(report.overall_status)}>
+              <Badge variant="outline" className={healthStatusClass(report.overall_status)}>
                 {report.overall_status.toUpperCase()}
               </Badge>
             </div>
@@ -265,6 +364,30 @@ export function SystemOwnerPanel({
             />
           </label>
         )}
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          <CapacityCard
+            title="Database capacity"
+            status={report.database_status}
+            used={report.database_size_bytes}
+            capacity={report.database_capacity_bytes}
+            remaining={report.database_remaining_bytes}
+            usagePercent={report.database_usage_percent}
+          />
+          <CapacityCard
+            title="Object storage capacity"
+            status={report.storage_status}
+            used={report.storage_size_bytes}
+            capacity={report.storage_capacity_bytes}
+            remaining={report.storage_remaining_bytes}
+            usagePercent={report.storage_usage_percent}
+          />
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Quotas use the configured {report.capacity_plan_name} limits; update the database health
+          capacity configuration if the Supabase plan changes. Once scheduled monitoring is enabled,
+          checks run every minute and email System Owners and Super Admins when health enters a new
+          warning stage.
+        </p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {metrics.map(({ label, value, icon: Icon }) => (
             <article key={label} className="rounded-lg border bg-muted/20 p-4">
@@ -300,7 +423,9 @@ export function SystemOwnerPanel({
             <article key={area.key} className="rounded-lg border p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="font-medium">{area.title}</h4>
-                <Badge variant={statusVariant(area.status)}>{area.status.toUpperCase()}</Badge>
+                <Badge variant="outline" className={healthStatusClass(area.status)}>
+                  {area.status.toUpperCase()}
+                </Badge>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">{area.summary}</p>
               <dl className="mt-3 grid gap-2 sm:grid-cols-2">

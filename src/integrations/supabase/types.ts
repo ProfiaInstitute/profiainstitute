@@ -3236,6 +3236,10 @@ export type Database = {
         Args: never;
         Returns: Json;
       };
+      get_system_health_capacity_report: {
+        Args: never;
+        Returns: Json;
+      };
       save_academic_year: {
         Args: {
           _ends_on: string | null;

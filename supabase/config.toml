@@ -79,6 +79,9 @@ verify_jwt = true
 [functions.send-regulatory-deadline-reminders]
 verify_jwt = false
 
+[functions.system-health-alerts]
+verify_jwt = false
+
 [auth.email.template.confirmation]
 subject = "Confirm your Profia Institute account"
 content_path = "./supabase/templates/confirmation.html"

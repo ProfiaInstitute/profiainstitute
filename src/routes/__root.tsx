@@ -31,6 +31,7 @@ import { toast } from "sonner";
 import { StaffMfaGate } from "@/components/auth/StaffMfaGate";
 import { SupportAccessNotice } from "@/components/site/SupportAccessNotice";
 import { ChristmasPortalTheme } from "@/components/site/ChristmasPortalTheme";
+import { PortalThemeProvider, PortalThemeToggle } from "@/components/site/PortalThemeProvider";
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -360,20 +361,25 @@ function RootComponent() {
         {!isApp && <SiteHeader />}
         <main>
           <StaffMfaGate>
-            {isApp && <SupportAccessNotice />}
-            <div
-              ref={publicContentRef}
-              key={pathname}
-              className={isApp ? undefined : "page-transition"}
-            >
-              {hasChristmasTheme ? (
-                <ChristmasPortalTheme>
-                  <Outlet />
-                </ChristmasPortalTheme>
-              ) : (
+            {isApp ? (
+              <PortalThemeProvider>
+                <SupportAccessNotice />
+                <div ref={publicContentRef} key={pathname}>
+                  {hasChristmasTheme ? (
+                    <ChristmasPortalTheme>
+                      <Outlet />
+                    </ChristmasPortalTheme>
+                  ) : (
+                    <Outlet />
+                  )}
+                </div>
+                <PortalThemeToggle />
+              </PortalThemeProvider>
+            ) : (
+              <div ref={publicContentRef} key={pathname} className="page-transition">
                 <Outlet />
-              )}
-            </div>
+              </div>
+            )}
           </StaffMfaGate>
         </main>
         {!isApp && <SiteFooter />}
