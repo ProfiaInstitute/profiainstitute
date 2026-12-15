@@ -211,7 +211,7 @@ export function SystemOwnerPanel({
                 {isAuditor ? "System oversight" : "System Owner control"}
               </h2>
               <Badge variant={isAuditor ? "outline" : "secondary"}>
-                {isAuditor ? "Read-only auditor" : "Privileged access"}
+                {isAuditor ? "Read-only auditor" : "God Mode · System Owner"}
               </Badge>
               <Badge variant={statusVariant(report.overall_status)}>
                 {report.overall_status.toUpperCase()}
@@ -390,8 +390,9 @@ export function SystemOwnerPanel({
             <div>
               <h3 className="font-semibold text-brand">User-approved support sessions</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Users must approve each request. Sessions provide a read-only account snapshot,
-                expire after 15 minutes, and never impersonate the user.
+                Routine account inspection is available directly from System users and is audited;
+                it does not require user approval. Approval applies only to optional, time-limited
+                support sessions, which never impersonate the user.
               </p>
             </div>
             <Button

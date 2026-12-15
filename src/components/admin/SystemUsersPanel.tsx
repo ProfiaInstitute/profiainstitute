@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Search } from "lucide-react";
+import { Eye, KeyRound, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { ROLE_LABELS, useRoles, useUser, type AppRole } from "@/lib/auth";
 
 type SystemUser = {
@@ -53,6 +55,17 @@ const assignableRoles: AppRole[] = [
   "student",
 ];
 
+const roleFeatures: Record<AppRole, string> = {
+  admissions_admin: "Admissions, applications, and enrollment workflows",
+  academic_admin: "Courses, classes, assessments, and academic records",
+  content_admin: "Website content and published materials",
+  facilitator: "Assigned teaching and learner workflows",
+  super_admin: "Administrative modules and user management",
+  system_auditor: "Read-only system health, activity, and audit records",
+  system_owner: "God Mode: global data and system access",
+  student: "Student portal and the learner's own records",
+};
+
 function responseError(error: unknown) {
   if (error instanceof Error) return error.message;
   if (error && typeof error === "object" && "message" in error) {
@@ -68,8 +81,9 @@ export function SystemUsersPanel() {
   const canManageRoles = currentRolesQuery.data?.includes("system_owner") ?? false;
   const [search, setSearch] = useState("");
   const [temporaryPasswords, setTemporaryPasswords] = useState<Record<string, string>>({});
-  const [selectedRoles, setSelectedRoles] = useState<Record<string, AppRole>>({});
-  const [supportReasons, setSupportReasons] = useState<Record<string, string>>({});
+  const [accountSnapshot, setAccountSnapshot] = useState<{ userId: string; data: Json } | null>(
+    null,
+  );
   const [roleAction, setRoleAction] = useState<string | null>(null);
   const [exportReason, setExportReason] = useState("");
   const [exportingDirectory, setExportingDirectory] = useState(false);
@@ -117,6 +131,31 @@ export function SystemUsersPanel() {
     },
     onError: (error) =>
       toast.error("Could not reset account password", { description: responseError(error) }),
+  });
+  const accountSnapshotMutation = useMutation({
+    mutationFn: async (targetUserId: string) => {
+      const { data, error } = await supabase.rpc("get_system_owner_account_snapshot", {
+        _target_user_id: targetUserId,
+      });
+      if (error) throw error;
+      if (
+        !data ||
+        typeof data !== "object" ||
+        Array.isArray(data) ||
+        typeof data["user_id"] !== "string"
+      ) {
+        throw new Error("The account service returned an invalid read-only snapshot.");
+      }
+      return { userId: data["user_id"], data };
+    },
+    onSuccess: (snapshot) => {
+      setAccountSnapshot(snapshot);
+      toast.success("Read-only account record opened", {
+        description: "This account inspection was recorded in the system audit log.",
+      });
+    },
+    onError: (error) =>
+      toast.error("Could not inspect this account", { description: responseError(error) }),
   });
   async function changeRole(user: SystemUser, role: AppRole, grant: boolean) {
     if (!user.email) {
@@ -206,36 +245,6 @@ export function SystemUsersPanel() {
       });
     } finally {
       setExportingDirectory(false);
-    }
-  }
-  async function requestSupportAccess(user: SystemUser) {
-    const reason = supportReasons[user.userId]?.trim() ?? "";
-    if (user.userId === currentUser?.id) {
-      toast.error("You cannot open a support session for your own account.");
-      return;
-    }
-    if (reason.length < 8 || reason.length > 500) {
-      toast.error("Enter a support reason of 8 to 500 characters.");
-      return;
-    }
-    setRoleAction(`support:${user.userId}`);
-    try {
-      const { error } = await supabase.rpc("request_user_support_access", {
-        _target_user_id: user.userId,
-        _reason: reason,
-      });
-      if (error) throw error;
-      toast.success("Support-access request sent", {
-        description: "The user must approve before a read-only account snapshot can be viewed.",
-      });
-      setSupportReasons((current) => ({ ...current, [user.userId]: "" }));
-      await queryClient.invalidateQueries({ queryKey: ["support-access", "owner-sessions"] });
-    } catch (error) {
-      toast.error("Could not request support access", {
-        description: responseError(error),
-      });
-    } finally {
-      setRoleAction(null);
     }
   }
   const users = useMemo(() => {
@@ -337,7 +346,7 @@ export function SystemUsersPanel() {
                   <p className="text-xs text-muted-foreground">
                     Account created {new Date(user.createdAt).toLocaleDateString()}
                   </p>
-                  <p className="mt-1 flex flex-wrap gap-1.5">
+                  <div className="mt-1 flex flex-wrap gap-1.5">
                     <Badge variant="outline">{user.accountType}</Badge>
                     <Badge variant={user.status === "active" ? "default" : "secondary"}>
                       {user.status}
@@ -350,7 +359,7 @@ export function SystemUsersPanel() {
                     {user.passwordResetRequired && (
                       <Badge variant="secondary">Password change required</Badge>
                     )}
-                  </p>
+                  </div>
                 </div>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -391,81 +400,90 @@ export function SystemUsersPanel() {
                     : "Set temporary password"}
                 </Button>
               </div>
-              {canManageRoles && user.email && (
-                <div className="flex flex-wrap items-end gap-2 border-t pt-3">
-                  <label className="grid min-w-48 gap-1 text-xs font-medium">
-                    Permission role
-                    <select
-                      className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                      value={selectedRoles[user.userId] ?? "admissions_admin"}
-                      onChange={(event) =>
-                        setSelectedRoles((current) => ({
-                          ...current,
-                          [user.userId]: event.target.value as AppRole,
-                        }))
-                      }
-                    >
-                      {assignableRoles.map((role) => (
-                        <option key={role} value={role}>
-                          {ROLE_LABELS[role]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {(() => {
-                    const selectedRole = selectedRoles[user.userId] ?? "admissions_admin";
-                    const alreadyAssigned = user.roles.includes(selectedRole);
-                    return (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={alreadyAssigned ? "outline" : "default"}
-                        disabled={roleAction === `${user.userId}:${selectedRole}`}
-                        onClick={() => void changeRole(user, selectedRole, !alreadyAssigned)}
-                      >
-                        {roleAction === `${user.userId}:${selectedRole}`
-                          ? "Saving…"
-                          : alreadyAssigned
-                            ? `Remove ${ROLE_LABELS[selectedRole]}`
-                            : `Grant ${ROLE_LABELS[selectedRole]}`}
-                      </Button>
-                    );
-                  })()}
+              {canManageRoles && (
+                <div className="space-y-3 border-t pt-3">
+                  <div>
+                    <h4 className="text-sm font-semibold">Permission controls</h4>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Each checked role grants its listed feature bundle and database permissions.
+                      Changes are MFA-verified and audited. Your own roles are protected here.
+                    </p>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    {assignableRoles.map((role) => {
+                      const action = `${user.userId}:${role}`;
+                      return (
+                        <label key={role} className="flex items-start gap-2 rounded-lg border p-3">
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={user.roles.includes(role)}
+                            disabled={
+                              !user.email || user.userId === currentUser?.id || roleAction !== null
+                            }
+                            onCheckedChange={(checked) =>
+                              void changeRole(user, role, checked === true)
+                            }
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium">{ROLE_LABELS[role]}</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                              {roleFeatures[role]}
+                            </span>
+                            {roleAction === action && (
+                              <span className="mt-1 block text-xs text-brand">Saving…</span>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {!user.email && (
+                    <p className="text-xs text-destructive">
+                      This account has no email address, so its roles cannot be changed here.
+                    </p>
+                  )}
+                  {user.userId === currentUser?.id && (
+                    <p className="text-xs text-muted-foreground">
+                      For safety, your own roles cannot be changed from this account.
+                    </p>
+                  )}
                 </div>
               )}
-              {canManageRoles && user.userId !== currentUser?.id && (
-                <div className="grid gap-2 border-t pt-3 sm:grid-cols-[1fr_auto]">
-                  <label className="grid gap-1 text-xs font-medium">
-                    Reason for read-only support request
-                    <Input
-                      minLength={8}
-                      maxLength={500}
-                      required
-                      value={supportReasons[user.userId] ?? ""}
-                      onChange={(event) =>
-                        setSupportReasons((current) => ({
-                          ...current,
-                          [user.userId]: event.target.value,
-                        }))
-                      }
-                      placeholder="The user must approve before access begins"
-                    />
-                  </label>
+              {canManageRoles && (
+                <div className="space-y-3 border-t pt-3">
                   <Button
                     type="button"
                     variant="outline"
-                    className="self-end"
-                    disabled={roleAction === `support:${user.userId}`}
-                    onClick={() => void requestSupportAccess(user)}
+                    disabled={accountSnapshotMutation.isPending}
+                    onClick={() => {
+                      setAccountSnapshot(null);
+                      accountSnapshotMutation.mutate(user.userId);
+                    }}
                   >
-                    {roleAction === `support:${user.userId}`
-                      ? "Requesting…"
-                      : "Request support access"}
+                    <Eye />
+                    {accountSnapshotMutation.isPending &&
+                    accountSnapshotMutation.variables === user.userId
+                      ? "Opening account…"
+                      : "View account"}
                   </Button>
-                  <p className="text-xs text-muted-foreground sm:col-span-2">
-                    Approval opens a 15-minute read-only account snapshot; it does not sign you in
-                    as the user or permit actions as them.
+                  <p className="text-xs text-muted-foreground">
+                    Direct, read-only account inspection; no user approval or sign-in as that user
+                    is involved. Each view is audited.
                   </p>
+                  {accountSnapshotMutation.isError &&
+                    accountSnapshotMutation.variables === user.userId && (
+                      <p role="alert" className="text-xs text-destructive">
+                        Could not inspect account: {responseError(accountSnapshotMutation.error)}
+                      </p>
+                    )}
+                  {accountSnapshot?.userId === user.userId && (
+                    <div className="rounded-lg border border-primary/30 bg-muted/20 p-3">
+                      <h4 className="font-medium text-brand">Audited read-only account record</h4>
+                      <pre className="mt-2 overflow-auto text-xs">
+                        {JSON.stringify(accountSnapshot.data, null, 2)}
+                      </pre>
+                    </div>
+                  )}
                 </div>
               )}
             </article>

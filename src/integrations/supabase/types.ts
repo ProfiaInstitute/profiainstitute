@@ -3196,6 +3196,10 @@ export type Database = {
         Args: { _limit?: number };
         Returns: Json;
       };
+      get_system_owner_account_snapshot: {
+        Args: { _target_user_id: string };
+        Returns: Json;
+      };
       record_masked_user_directory_export: {
         Args: { _reason: string; _row_count: number };
         Returns: undefined;
