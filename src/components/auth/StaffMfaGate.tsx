@@ -69,7 +69,7 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
         setCodeSent(false);
         setEmailHint("");
       }
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+      if (event === "SIGNED_IN") {
         window.setTimeout(() => void refreshMfaState(), 0);
       }
     });

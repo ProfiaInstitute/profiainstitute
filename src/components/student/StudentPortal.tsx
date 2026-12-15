@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -81,6 +82,8 @@ type StudentCourse = {
   modes: string[];
   statuses: string[];
 };
+type PendingFacilitatorEvaluation =
+  Database["public"]["Functions"]["get_my_pending_facilitator_evaluations"]["Returns"][number];
 
 async function fetchStudentCourses(student: Student): Promise<StudentCourse[]> {
   const [academic, online] = await Promise.all([
@@ -432,7 +435,7 @@ function StudentSignIn({
   return (
     <div className="min-h-screen bg-muted/50">
       <header className="flex h-16 items-center justify-between border-b bg-background px-4 sm:px-8">
-        <a href="/" className="flex items-center gap-2.5" aria-label="Profia Institute home">
+        <Link to="/" className="flex items-center gap-2.5" aria-label="Profia Institute home">
           <img src="/images/logo.png" alt="" className="h-10 w-auto" />
           <span>
             <span className="block text-sm font-extrabold leading-tight text-brand">PROFIA</span>
@@ -440,10 +443,10 @@ function StudentSignIn({
               Institute of Professionals
             </span>
           </span>
-        </a>
-        <a href="/" className="text-sm font-semibold text-brand hover:text-primary">
+        </Link>
+        <Link to="/" className="text-sm font-semibold text-brand hover:text-primary">
           ← Back to website
-        </a>
+        </Link>
       </header>
       <main className="container-site grid min-h-[calc(100vh-4rem)] items-center gap-10 py-8 lg:grid-cols-[1fr_28rem] lg:py-12">
         <section className="relative hidden min-h-[34rem] overflow-hidden rounded-3xl bg-brand text-brand-foreground shadow-card lg:block">
@@ -648,6 +651,16 @@ function StudentWorkspace({
       return data;
     },
   });
+  const facilitatorEvaluationsQuery = useQuery({
+    queryKey: ["student", "pending-facilitator-evaluations", studentQuery.data?.id],
+    enabled: Boolean(studentQuery.data?.id && studentQuery.data.status === "active"),
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_my_pending_facilitator_evaluations");
+      if (error) throw error;
+      return data;
+    },
+  });
   const studentCoursesQuery = useQuery({
     queryKey: ["student", "course-enrollments", studentQuery.data?.id],
     enabled: Boolean(studentQuery.data?.id),
@@ -770,6 +783,40 @@ function StudentWorkspace({
       />
     );
   }
+  if (facilitatorEvaluationsQuery.isLoading) {
+    return (
+      <PortalMessage
+        title="Checking required facilitator evaluations…"
+        detail="Please wait while we check whether any term evaluations are due."
+      />
+    );
+  }
+  if (facilitatorEvaluationsQuery.error) {
+    return (
+      <PortalMessage
+        title="Could not check required facilitator evaluations"
+        detail={facilitatorEvaluationsQuery.error.message}
+        retry={() => void facilitatorEvaluationsQuery.refetch()}
+        action={
+          <Button variant="outline" onClick={() => void signOut()}>
+            <LogOut /> Sign out
+          </Button>
+        }
+      />
+    );
+  }
+  const pendingFacilitatorEvaluations = facilitatorEvaluationsQuery.data ?? [];
+  const nextFacilitatorEvaluation = pendingFacilitatorEvaluations[0];
+  if (nextFacilitatorEvaluation) {
+    return (
+      <RequiredFacilitatorEvaluations
+        studentName={`${student.first_name} ${student.last_name}`}
+        evaluation={nextFacilitatorEvaluation}
+        remainingCount={pendingFacilitatorEvaluations.length}
+        onSignOut={() => void signOut()}
+      />
+    );
+  }
 
   const pageTitle: Record<PortalSection, string> = {
     overview: "My dashboard",
@@ -851,8 +898,8 @@ function StudentWorkspace({
     <div className="portal-workspace student-app-shell student-workspace min-h-dvh bg-muted/40">
       <header className="portal-topbar student-app-header sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border/70 bg-background/95 px-4 py-3 text-foreground backdrop-blur-xl sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <a
-            href="/"
+          <Link
+            to="/"
             className="flex shrink-0 items-center gap-2.5"
             aria-label="Profia Institute home"
           >
@@ -863,7 +910,7 @@ function StudentWorkspace({
                 Student services
               </span>
             </span>
-          </a>
+          </Link>
           <span aria-hidden="true" className="text-border">
             /
           </span>
@@ -2845,6 +2892,153 @@ function StudentProgressionSection({
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+export function RequiredFacilitatorEvaluations({
+  studentName,
+  evaluation,
+  remainingCount,
+  onSignOut,
+}: {
+  studentName: string;
+  evaluation: PendingFacilitatorEvaluation;
+  remainingCount: number;
+  onSignOut: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [ratings, setRatings] = useState({
+    punctuality: "",
+    contentDelivery: "",
+    studentTreatment: "",
+    communicationSupport: "",
+    overall: "",
+  });
+  const [comments, setComments] = useState("");
+  const submitMutation = useMutation({
+    mutationFn: async () => {
+      if (Object.values(ratings).some((value) => !value)) {
+        throw new Error("Rate each category before submitting.");
+      }
+      const { error } = await supabase.rpc("submit_my_facilitator_evaluation", {
+        _period_id: evaluation.period_id,
+        _facilitator_id: evaluation.facilitator_id,
+        _unit_id: evaluation.unit_id,
+        _punctuality: Number(ratings.punctuality),
+        _content_delivery: Number(ratings.contentDelivery),
+        _student_treatment: Number(ratings.studentTreatment),
+        _communication_support: Number(ratings.communicationSupport),
+        _overall_rating: Number(ratings.overall),
+        _comments: comments.trim() || null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: async () => {
+      toast.success("Evaluation submitted", {
+        description: "Thank you. Your next required evaluation will be shown now.",
+      });
+      setRatings({
+        punctuality: "",
+        contentDelivery: "",
+        studentTreatment: "",
+        communicationSupport: "",
+        overall: "",
+      });
+      setComments("");
+      await queryClient.invalidateQueries({
+        queryKey: ["student", "pending-facilitator-evaluations"],
+      });
+    },
+    onError: (error) =>
+      toast.error("Could not submit evaluation", {
+        description: error instanceof Error ? error.message : "The evaluation could not be saved.",
+      }),
+  });
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submitMutation.mutate();
+  }
+
+  const ratingOptions = [
+    { value: "1", label: "1 - Needs significant improvement" },
+    { value: "2", label: "2 - Needs improvement" },
+    { value: "3", label: "3 - Satisfactory" },
+    { value: "4", label: "4 - Very good" },
+    { value: "5", label: "5 - Excellent" },
+  ];
+  const criteria: {
+    key: keyof typeof ratings;
+    label: string;
+  }[] = [
+    { key: "punctuality", label: "Punctuality and time management" },
+    { key: "contentDelivery", label: "Clarity and delivery of learning content" },
+    { key: "studentTreatment", label: "Respectful and fair treatment of students" },
+    { key: "communicationSupport", label: "Communication and learner support" },
+    { key: "overall", label: "Overall facilitator rating" },
+  ];
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+      <section className="w-full max-w-2xl rounded-xl border bg-card p-5 shadow-card sm:p-7">
+        <p className="eyebrow">Required term evaluation</p>
+        <h1 className="mt-1 text-2xl font-bold text-brand">Evaluate your facilitator</h1>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Hello {studentName}. Complete each required evaluation to continue to your student portal.
+          You have {remainingCount} evaluation{remainingCount === 1 ? "" : "s"} to submit.
+        </p>
+        <div className="mt-5 rounded-lg border bg-muted/30 p-4">
+          <p className="font-semibold text-brand">{evaluation.facilitator_name}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {evaluation.unit_title} · {evaluation.term_label}, {evaluation.academic_year}
+          </p>
+        </div>
+        <form className="mt-5 space-y-4" onSubmit={submit}>
+          {criteria.map(({ key, label }) => (
+            <label key={key} className="block space-y-1.5 text-sm font-medium">
+              {label}
+              <select
+                className="h-10 w-full rounded-md border border-input bg-background px-3"
+                required
+                value={ratings[key]}
+                onChange={(event) =>
+                  setRatings((current) => ({ ...current, [key]: event.target.value }))
+                }
+              >
+                <option value="">Choose a rating</option>
+                {ratingOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <label className="block space-y-1.5 text-sm font-medium">
+            Suggestions or comments (optional)
+            <Textarea
+              maxLength={2000}
+              rows={4}
+              value={comments}
+              onChange={(event) => setComments(event.target.value)}
+              placeholder="Share a constructive suggestion or something the facilitator does well."
+            />
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Your named response is visible only to the Super Admin and staff members explicitly
+            authorized by the Super Admin. Facilitators cannot view individual responses.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={submitMutation.isPending}>
+              {submitMutation.isPending ? "Submitting…" : "Submit and continue"}
+            </Button>
+            <Button type="button" variant="outline" onClick={onSignOut}>
+              <LogOut /> Sign out
+            </Button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }

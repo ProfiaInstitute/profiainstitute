@@ -51,6 +51,21 @@ export function StudentCatsSection({
       return parseStudentCats(data);
     },
   });
+  const activeAttemptId = activeAttempt?.id;
+  const deadlineQuery = useQuery({
+    queryKey: ["student", "cat-deadline", activeAttemptId],
+    enabled: Boolean(activeAttemptId && !activeAttempt?.submittedAt),
+    queryFn: async () => {
+      if (!activeAttemptId) throw new Error("An active CAT attempt is required.");
+      const { data, error } = await supabase.rpc("get_cat_attempt_deadline", {
+        _attempt_id: activeAttemptId,
+      });
+      if (error) throw error;
+      return data;
+    },
+    refetchInterval: 5_000,
+  });
+  const refetchDeadline = deadlineQuery.refetch;
   const saveKasnebNumber = useMutation({
     mutationFn: async () => {
       const value = kasnebDraft.trim().toUpperCase();
@@ -79,6 +94,14 @@ export function StudentCatsSection({
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (!activeAttemptId || !deadlineQuery.data) return;
+    setActiveAttempt((current) =>
+      current?.id === activeAttemptId && current.deadline !== deadlineQuery.data
+        ? { ...current, deadline: deadlineQuery.data }
+        : current,
+    );
+  }, [activeAttemptId, deadlineQuery.data]);
   useEffect(() => {
     if (kasnebNumber) {
       setSavedKasnebNumber(kasnebNumber);
@@ -205,13 +228,29 @@ export function StudentCatsSection({
       try {
         const { data, error } = await supabase.rpc("submit_cat_attempt", {
           _attempt_id: attemptId,
+          _automatic: automatic,
         });
         if (error) throw error;
         result = parseCatSubmission(data);
       } catch (error) {
         submittingAttemptId.current = null;
         setSubmitting(false);
-        const message = error instanceof Error ? error.message : "An unexpected error occurred.";
+        const message =
+          error instanceof Error
+            ? error.message
+            : error &&
+                typeof error === "object" &&
+                "message" in error &&
+                typeof error.message === "string"
+              ? error.message
+              : "An unexpected error occurred.";
+        if (automatic && message.includes("CAT time has not expired")) {
+          const refreshedDeadline = await refetchDeadline();
+          if (refreshedDeadline.data && Date.parse(refreshedDeadline.data) > Date.now()) {
+            setSubmitError("");
+            return;
+          }
+        }
         setSubmitError(message);
         toast.error("Could not submit CAT", { description: message });
         return;
@@ -235,15 +274,15 @@ export function StudentCatsSection({
       toast.success(automatic ? "CAT time expired. Your answers were submitted." : "CAT submitted");
       void queryClient.invalidateQueries({ queryKey: ["student", "cats", courseId] });
     },
-    [activeAttempt, courseId, downloadGeneratedAnswerSheet, queryClient],
+    [activeAttempt, courseId, downloadGeneratedAnswerSheet, queryClient, refetchDeadline],
   );
 
   useEffect(() => {
     if (!activeAttempt || activeAttempt.submittedAt || submitting || submitError) return;
-    if (Date.parse(activeAttempt.deadline) <= now) {
+    if (deadlineQuery.data && Date.parse(deadlineQuery.data) <= now) {
       void submitAttempt(activeAttempt.id, true);
     }
-  }, [activeAttempt, now, submitError, submitAttempt, submitting]);
+  }, [activeAttempt, deadlineQuery.data, now, submitError, submitAttempt, submitting]);
 
   async function startAttempt(cat: StudentCat) {
     if (!savedKasnebNumber) {
@@ -379,7 +418,7 @@ export function StudentCatsSection({
   if (activeAttempt) {
     const secondsRemaining = Math.max(
       0,
-      Math.ceil((Date.parse(activeAttempt.deadline) - now) / 1000),
+      Math.ceil((Date.parse(deadlineQuery.data ?? activeAttempt.deadline) - now) / 1000),
     );
     if (activeAttempt.submittedAt) {
       return (
@@ -418,6 +457,22 @@ export function StudentCatsSection({
     }
     return (
       <section className="space-y-5 rounded-xl border bg-card p-5 shadow-card">
+        {deadlineQuery.error && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            <p role="alert" className="text-destructive">
+              Could not check your latest CAT deadline: {deadlineQuery.error.message}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              onClick={() => void deadlineQuery.refetch()}
+            >
+              Retry deadline check
+            </Button>
+          </div>
+        )}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-3">

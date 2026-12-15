@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -1012,8 +1013,8 @@ function FacilitatorWorkspace({ userId, email }: { userId: string; email: string
     <div className="portal-workspace student-app-shell student-workspace min-h-dvh bg-muted/40">
       <header className="portal-topbar student-app-header sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border/70 bg-background/95 px-4 py-3 text-foreground backdrop-blur-xl sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <a
-            href="/facilitator"
+          <Link
+            to="/facilitator"
             className="flex shrink-0 items-center gap-2.5"
             aria-label="Profia Institute facilitator portal"
           >
@@ -1024,7 +1025,7 @@ function FacilitatorWorkspace({ userId, email }: { userId: string; email: string
                 Facilitator services
               </span>
             </span>
-          </a>
+          </Link>
           <span aria-hidden="true" className="text-border">
             /
           </span>

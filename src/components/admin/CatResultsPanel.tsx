@@ -4,6 +4,7 @@ import { ArrowDownToLine, FileSpreadsheet, Printer, RefreshCw, Sparkles } from "
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { printWithAnimation } from "@/lib/print-document";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -286,8 +287,10 @@ export function CatResultsPanel() {
       @page{size:landscape;margin:12mm}@media print{body{margin:0}}
     </style></head><body><h1>${escapeHtml(selectedCourse.title)} · ${escapeHtml(selectedLevel.name)} CAT results</h1><p>Generated ${escapeHtml(new Date().toLocaleDateString())}</p><table><thead><tr><th>Unit</th><th>Student</th><th>Student number</th><th>KASNEB number</th><th>CAT 1</th><th>CAT 2</th><th>Combined marks</th><th>Percentage</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
     printWindow.document.close();
-    printWindow.focus();
-    window.setTimeout(() => printWindow.print(), 250);
+    printWithAnimation("CAT results report", () => {
+      printWindow.focus();
+      printWindow.print();
+    });
   }
 
   return (

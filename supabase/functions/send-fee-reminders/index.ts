@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkStaffMfa } from "../_shared/staff-mfa.ts";
+import { brandedEmailText, wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -52,7 +53,7 @@ Deno.serve(async (request: Request) => {
     .from("user_roles")
     .select("role")
     .eq("user_id", authData.user.id)
-    .eq("role", "super_admin");
+    .in("role", ["super_admin", "system_owner"]);
   if (rolesError) {
     console.error("Could not verify fee reminder permissions:", rolesError.message);
     return json({ error: "Could not verify your email permissions." }, 500);
@@ -198,7 +199,10 @@ Deno.serve(async (request: Request) => {
     }
 
     try {
-      const emailHtml = `<div style="font-family:Arial,sans-serif;line-height:1.6">${escapeHtml(messageWithExtraInfo).replaceAll("\n", "<br>")}</div>`;
+      const emailHtml = wrapBrandedEmailHtml(
+        renderedSubject,
+        brandedEmailText(messageWithExtraInfo),
+      );
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -262,15 +266,6 @@ function renderTemplate(template: string, values: Record<string, string>) {
     /\{(student_name|student_number|billed|paid|balance|extra_info)\}/g,
     (_match, key: string) => values[key] ?? "",
   );
-}
-
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 function formatKes(amount: number) {

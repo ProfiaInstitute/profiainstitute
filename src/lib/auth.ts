@@ -5,6 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type AppRole =
   | "super_admin"
+  | "system_owner"
+  | "system_auditor"
   | "admissions_admin"
   | "academic_admin"
   | "content_admin"
@@ -13,6 +15,8 @@ export type AppRole =
 
 export const ROLE_LABELS: Record<AppRole, string> = {
   super_admin: "Super Admin",
+  system_owner: "System Owner",
+  system_auditor: "System Auditor",
   admissions_admin: "Admissions Admin",
   academic_admin: "Academic Admin",
   content_admin: "Content Admin",
@@ -175,7 +179,11 @@ export function useRoles(userId?: string | null) {
 
 export function can(roles: AppRole[] | undefined, allowed: AppRole[]) {
   if (!roles) return false;
-  return roles.includes("super_admin") || roles.some((r) => allowed.includes(r));
+  return (
+    roles.includes("super_admin") ||
+    roles.includes("system_owner") ||
+    roles.some((r) => allowed.includes(r))
+  );
 }
 
 export async function signOutWithAudit(

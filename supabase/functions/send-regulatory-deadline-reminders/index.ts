@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
 
 type Reminder = {
   id: string;
@@ -133,6 +134,7 @@ async function sendEmail(reminder: Reminder) {
     referenceUrl ? `<p><a href="${escapeHtml(referenceUrl)}">Open official reference</a></p>` : "",
     `<p><a href="${escapeHtml(portalUrl)}">Open the admin workspace</a></p>`,
   ].join("");
+  const subject = `Regulatory deadline ${timing.toLowerCase()}: ${title}`;
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -144,9 +146,9 @@ async function sendEmail(reminder: Reminder) {
     body: JSON.stringify({
       from: sender,
       to: [reminder.recipient],
-      subject: `Regulatory deadline ${timing.toLowerCase()}: ${title}`,
+      subject,
       text,
-      html,
+      html: wrapBrandedEmailHtml(subject, html),
     }),
   });
   if (!response.ok) {

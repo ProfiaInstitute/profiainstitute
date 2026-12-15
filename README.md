@@ -1915,6 +1915,9 @@ requested at most three times in 15 minutes. A successful verification is
 bound to the current Supabase session for 30 days; a new sign-in requires a
 new code. Database row-level security and privileged Edge Functions check this
 server-side verification record, so the email prompt is not a client-only gate.
+The one-time-code form stays mounted during in-app portal navigation and token
+refresh, so entering or switching between portal pages does not discard the
+pending verification prompt.
 
 ### Course levels, units, fees, and online learners
 
@@ -2327,11 +2330,155 @@ individual students or up to 50 selected students. Reminders use the current
 balance and email address on each student record. No scheduled or automatic
 reminders are created.
 
+### Bulk email communications
+
+Super Admins can send a one-time email campaign from **Admin → Communications**
+to active students, active staff, or up to 100 custom email addresses. Preview
+the recipient count before sending; each recipient receives an individual email.
+The editor includes starting templates for school-fee reminders, upcoming
+events, and a formal 2027 Christmas/New Year greeting, and supports the
+`{recipient_name}` placeholder. Campaigns, fee reminders, staff OTPs, and other
+admin communications use the Institute logo, letterhead, and Profia colour
+palette. Recipient preview lists each person's name and email address; select
+or clear recipients before confirming a send. The Christmas/New Year template
+adds seasonal evergreen, cranberry, and gold styling while retaining the
+Institute letterhead and official colours. Student fee reminders that need the current
+individual balance should continue to use **Admin → Fees → Fee balance
+reminders**.
+
+Deploy `supabase/functions/send-bulk-emails` with the existing server-side
+`RESEND_API_KEY` and `SCHOOL_EMAIL_FROM` secrets. Staff targeting excludes
+unconfirmed and suspended accounts; student targeting includes active student
+records with a valid email address. A campaign and an administrator are each
+limited to 1,000 recipients per hour. The function requires a Super Admin role
+and verified staff email MFA; credentials are never sent to the browser. Sending
+is manual and is never scheduled automatically.
+
+The `send-bulk-emails/index.ts` entrypoint is self-contained so it can also be
+deployed from the Supabase Dashboard editor without missing `_shared` imports.
+When using the editor, replace the function contents with the current complete
+entrypoint from this repository. A successful preview identifies the active
+handler version as `v6`; if that marker is absent, deploy the current function
+before sending. Provider-accepted messages are not proof of final inbox
+delivery. If the function reports an uncertain result, check the Resend
+dashboard and campaign audit before retrying to avoid duplicate messages.
+
+The shared Profia letterhead is also used for fee reminders, staff verification
+codes, admin email sharing and replies, progression follow-ups, and regulatory
+deadline reminders. Redeploy those Edge Functions after updating the shared
+`supabase/functions/_shared/branded-email.ts` template.
+
+### Human resources
+
+Apply `drizzle/migrations/0073_hr_management.sql` after the existing migrations
+to enable **Admin → Human resources**. This Super Admin-only module includes
+employee profiles and reporting relationships, leadership configuration,
+private personnel documents, leave decisions, daily attendance, recruitment
+and employee onboarding, performance reviews, and training records. Payroll
+and payroll records are explicitly excluded from this release.
+
+Existing accounts with staff, facilitator, or administrator roles are
+automatically added as employee profiles using their account name, email, and
+phone details. Role and account status are shown alongside each linked
+employee. Employment type is left as **Not specified** and no hire date is
+assumed; Super Admins can complete those HR details and configure leadership
+titles/reporting lines. New staff role assignments and profile detail changes
+are synchronized to the linked HR record.
+
+The migration creates the private `hr-documents` Storage bucket. It accepts
+PDF, Word, JPG, and PNG files up to 10 MB. Files are available only to
+Super Admins and are opened using signed links that expire after five minutes.
+HR changes are recorded in the existing audit log without copying personnel
+record contents into the audit details. Reporting-line updates are rejected
+if they would create a management cycle.
+
+Employee and applicant records, leave approvals, attendance, reviews, and
+training are manual administrative workflows; this release does not provide
+employee self-service, automated time capture, recruitment email, payroll
+calculations, or payroll exports. Keep migration `0073` and the frontend
+deployment in sync before using the module.
+
+### School inventory
+
+Apply `drizzle/migrations/0074_school_inventory.sql` after the existing
+migrations, followed by
+`drizzle/migrations/0075_inventory_requisitions_and_custody.sql`, to enable
+**Admin → Inventory**. The Super Admin-only register
+supports configurable categories and codes, item descriptions, brand/model,
+condition, use status, location, assignment, purchase details, and warranty
+dates. Items are archived by status rather than deleted, and category records
+can be deactivated without losing the items already assigned to them.
+
+The database generates a unique category-prefixed serial number and a distinct
+`PF-` barcode value on each item creation (or category change), preventing
+duplicate identifiers during concurrent entry. Barcodes are rendered as
+scannable Code 39 labels; the item register can be printed, and each asset has a
+printable sticker containing its serial number, Code 39 barcode, and QR code.
+Print actions show the animated printer before opening the print dialog.
+Download one sticker as a print-ready SVG or all stickers together in a ZIP.
+The dashboard totals recorded purchase value and item counts per category, with
+unpriced items identified separately. Super Admins can submit and review staff
+requisitions,
+issue available items against approved requests, and record returns with the
+item condition. Each requisition is for one serialized item; submit one request
+per item. Each custody action is written atomically with the asset status change
+and records the recipient/returning person, responsible administrator, item
+identifier, date, and optional notes. Apply both migrations in order and deploy
+the frontend before using this module.
+
+### Facilitator evaluations
+
+Apply `drizzle/migrations/0076_facilitator_evaluations.sql` after migration
+0075, then deploy the frontend and
+`supabase/functions/send-facilitator-evaluation-invitations`. The invitation
+function uses the existing `RESEND_API_KEY` and `SCHOOL_EMAIL_FROM` Edge
+Function secrets and requires a Super Admin with verified staff email MFA.
+
+From **Admin → Facilitator evaluations**, a Super Admin opens one evaluation
+period per academic year and term. The term label must match the semester value
+on a course unit; units without a semester are included in every term. Students
+with active course/level enrollment and an active facilitator assignment see a
+required evaluation before accessing the rest of the portal. A student can
+evaluate each assigned facilitator and unit once per open term. Ratings cover
+punctuality, content delivery, student treatment, communication/support, and
+overall performance, with optional constructive comments.
+
+Opening a period sends a branded invitation to eligible students with valid
+email addresses. Invitation delivery results are recorded per student so
+failed sends can be retried without resending messages already accepted by the
+provider; uncertain outcomes are not resent automatically. A provider
+acceptance is not proof of final inbox delivery.
+
+Responses are named and are visible only to Super Admins and individual
+admissions, academic, or content staff accounts explicitly allowlisted by the
+Super Admin. Facilitators cannot view individual responses. Authorized staff
+receive an in-app notification on submission; submission emails are not sent.
+Closing a period stops new submissions while preserving existing responses.
+
+### Academic calendar and dashboard search
+
+Apply `drizzle/migrations/0077_academic_calendar_and_keyword_search.sql` after
+migration 0076. **Admin → Academic calendar** is available to Super Admins and
+Academic Admins. It lets staff create or edit academic years with start/end
+dates, add semesters or terms within those dates, and mark the current year and
+term. Term date ranges are validated against the parent academic year.
+Facilitator evaluation periods now use a configured academic term.
+
+The staff dashboard keyword search runs only after a form submission (Enter or
+the Search button), requires at least three letters or numbers, and returns at
+most 60 results. It searches directory, admissions, academic, finance, content,
+HR, and inventory records, with server-side role checks matching the relevant
+admin access boundaries. Sensitive HR, inventory, and financial records are
+searchable only by Super Admins.
+
 ### Profia-branded authentication emails
 
 The Supabase Auth templates in `supabase/templates` use the current Institute
 logo asset and Profia brand colours for account confirmation, staff invitations,
-magic links, password recovery, email changes, and reauthentication. The
+magic links, password recovery, email changes, and reauthentication. Both
+sign-in and reauthentication OTP emails include the one-time code with the
+Institute letterhead, logo, inline-safe colours, and email-compatible fonts.
+The sign-in email also retains its secure sign-in link. The
 corresponding template subjects and paths are configured in
 `supabase/config.toml`.
 
@@ -2345,11 +2492,9 @@ supabase config push
 Check the email templates in Supabase **Authentication → Email Templates** after
 the update. Also set the production **Site URL** and allowed redirect URLs under
 **Authentication → URL Configuration**. The logo image must remain publicly
-available at the URL above. Template changes in this repository do not alter
+available at `https://www.profiainstitute.com/images/logo.png`. Template changes in this repository do not alter
 the hosted project's email branding until its configuration is pushed (or the
-templates are pasted into the Supabase dashboard). When the refreshed website
-is deployed over the current website, update the template image source to the
-deployed `/images/logo.png` URL if the legacy static logo URL has been removed.
+templates are pasted into the Supabase dashboard).
 
 ## Vercel Web Analytics
 

@@ -113,7 +113,7 @@ Deno.serve(async (request: Request) => {
     .from("user_roles")
     .select("id")
     .eq("user_id", authData.user.id)
-    .eq("role", "super_admin")
+    .in("role", ["super_admin", "system_owner"])
     .maybeSingle();
   if (roleError) {
     console.error("Could not verify Super Admin access:", roleError.message);
@@ -279,7 +279,7 @@ async function listSystemUsers(supabase: ReturnType<typeof createClient>) {
               ? "facilitator"
               : roles.some((role) => role.endsWith("_admin"))
                 ? "admin"
-                : roles.includes("super_admin")
+                : roles.includes("super_admin") || roles.includes("system_owner")
                   ? "admin"
                   : "other",
           studentNumber: student?.student_number ?? null,

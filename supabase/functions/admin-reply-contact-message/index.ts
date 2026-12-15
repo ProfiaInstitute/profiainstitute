@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkStaffMfa } from "../_shared/staff-mfa.ts";
+import { brandedEmailText, wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -48,7 +49,7 @@ Deno.serve(async (request: Request) => {
     .from("user_roles")
     .select("role")
     .eq("user_id", actorId)
-    .in("role", ["super_admin", "admissions_admin"]);
+    .in("role", ["super_admin", "system_owner", "admissions_admin"]);
   if (rolesError) {
     console.error("Could not verify contact message reply permissions:", rolesError.message);
     return json({ error: "Could not verify your message permissions." }, 500);
@@ -189,7 +190,7 @@ Deno.serve(async (request: Request) => {
       throw new Error("Each attachment must be 5 MB or smaller.");
     }
 
-    const emailHtml = `<div style="font-family:Arial,sans-serif;line-height:1.6">${escapeHtml(replyBody).replaceAll("\n", "<br>")}</div>`;
+    const emailHtml = wrapBrandedEmailHtml(subject, brandedEmailText(replyBody));
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -325,15 +326,6 @@ function safeFileName(value: string): string {
       .join("")
       .slice(0, 180) || "attachment"
   );
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 function json(body: Record<string, unknown>, status: number) {

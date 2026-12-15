@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   ArrowDownToLine,
   Ban,
   BookOpen,
+  BriefcaseBusiness,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
@@ -22,6 +24,7 @@ import {
   Menu,
   MonitorPlay,
   Newspaper,
+  Package,
   Search,
   Settings,
   ShieldCheck,
@@ -62,14 +65,21 @@ import { LiveClassAdminPanel } from "@/components/admin/LiveClassAdminPanel";
 import { PayHeroSettingsPanel } from "@/components/admin/PayHeroSettingsPanel";
 import { FeeStatementTemplatePanel } from "@/components/admin/FeeStatementTemplatePanel";
 import { FeeBalanceReminderPanel } from "@/components/admin/FeeBalanceReminderPanel";
+import { AcademicCalendarPanel } from "@/components/admin/AcademicCalendarPanel";
+import { AdminKeywordSearch } from "@/components/admin/AdminKeywordSearch";
+import { CommunicationsPanel } from "@/components/admin/CommunicationsPanel";
+import { HRManagementPanel } from "@/components/admin/HRManagementPanel";
+import { InventoryPanel } from "@/components/admin/InventoryPanel";
 import { SiteMediaManager } from "@/components/admin/SiteMediaManager";
 import { SiteCopyManager } from "@/components/admin/SiteCopyManager";
 import { PasswordResetPage } from "@/components/auth/PasswordResetPage";
 import { PortalInboxPanel } from "@/components/admin/PortalInboxPanel";
 import { LearningMaterialViewer } from "@/components/learning/LearningMaterialViewer";
 import { CourseFeedbackPanel } from "@/components/admin/CourseFeedbackPanel";
+import { FacilitatorEvaluationPanel } from "@/components/admin/FacilitatorEvaluationPanel";
 import { FacilitatorManager } from "@/components/admin/FacilitatorManager";
 import { SystemUsersPanel } from "@/components/admin/SystemUsersPanel";
+import { SystemOwnerPanel } from "@/components/admin/SystemOwnerPanel";
 import { RegulatoryActionTracker } from "@/components/admin/RegulatoryActionTracker";
 import { ExamCandidateManager } from "@/components/admin/ExamCandidateManager";
 import { HolidayProgramAdminPanel } from "@/components/admin/HolidayProgramAdminPanel";
@@ -108,6 +118,7 @@ type DashboardSection =
   | "live-classes"
   | "assignments"
   | "progression"
+  | "academic-calendar"
   | "regulatory"
   | "exam-candidates"
   | "articles"
@@ -116,12 +127,17 @@ type DashboardSection =
   | "media"
   | "site-copy"
   | "messages"
+  | "communications"
+  | "hr"
+  | "inventory"
   | "student-inbox"
   | "course-feedback"
+  | "facilitator-evaluations"
   | "facilitators"
   | "reports"
   | "online-users"
   | "audit"
+  | "system-owner"
   | "staff"
   | "users"
   | "settings";
@@ -184,6 +200,12 @@ const navItems: { id: DashboardSection; title: string; icon: LucideIcon; roles: 
     roles: ["super_admin", "admissions_admin"],
   },
   { id: "academics", title: "Academics", icon: BookOpen, roles: ["super_admin", "academic_admin"] },
+  {
+    id: "academic-calendar",
+    title: "Academic calendar",
+    icon: CalendarDays,
+    roles: ["super_admin", "academic_admin"],
+  },
   { id: "results", title: "Results", icon: FileText, roles: ["super_admin", "academic_admin"] },
   { id: "fees", title: "Fees", icon: Wallet, roles: ["super_admin"] },
   { id: "payhero", title: "PayHero payments", icon: CreditCard, roles: ["super_admin"] },
@@ -250,6 +272,9 @@ const navItems: { id: DashboardSection; title: string; icon: LucideIcon; roles: 
     roles: ["super_admin", "content_admin"],
   },
   { id: "messages", title: "Messages", icon: Mail, roles: ["super_admin", "admissions_admin"] },
+  { id: "communications", title: "Communications", icon: Megaphone, roles: ["super_admin"] },
+  { id: "inventory", title: "Inventory", icon: Package, roles: ["super_admin"] },
+  { id: "hr", title: "Human resources", icon: BriefcaseBusiness, roles: ["super_admin"] },
   {
     id: "student-inbox",
     title: "Student portal inbox",
@@ -263,13 +288,30 @@ const navItems: { id: DashboardSection; title: string; icon: LucideIcon; roles: 
     roles: ["super_admin", "admissions_admin", "academic_admin"],
   },
   {
+    id: "facilitator-evaluations",
+    title: "Facilitator evaluations",
+    icon: ClipboardCheck,
+    roles: ["super_admin"],
+  },
+  {
     id: "reports",
     title: "Reports",
     icon: ChartNoAxesCombined,
     roles: ["super_admin", "admissions_admin", "academic_admin"],
   },
-  { id: "online-users", title: "Online users", icon: UsersRound, roles: ["super_admin"] },
-  { id: "audit", title: "Audit Logs", icon: Activity, roles: ["super_admin"] },
+  {
+    id: "online-users",
+    title: "Online users",
+    icon: UsersRound,
+    roles: ["super_admin", "system_auditor"],
+  },
+  { id: "audit", title: "Audit Logs", icon: Activity, roles: ["super_admin", "system_auditor"] },
+  {
+    id: "system-owner",
+    title: "System control",
+    icon: ShieldCheck,
+    roles: ["system_owner", "system_auditor"],
+  },
   { id: "staff", title: "Staff", icon: Users, roles: ["super_admin"] },
   { id: "users", title: "System users", icon: UsersRound, roles: ["super_admin"] },
   { id: "facilitators", title: "Facilitators", icon: Users, roles: ["super_admin"] },
@@ -291,8 +333,10 @@ const navGroups: { title: string; ids: DashboardSection[] }[] = [
       "admissions",
       "holiday-program",
       "messages",
+      "communications",
       "student-inbox",
       "course-feedback",
+      "facilitator-evaluations",
     ],
   },
   {
@@ -301,6 +345,7 @@ const navGroups: { title: string; ids: DashboardSection[] }[] = [
       "courses",
       "schools",
       "academics",
+      "academic-calendar",
       "results",
       "fees",
       "payhero",
@@ -319,7 +364,18 @@ const navGroups: { title: string; ids: DashboardSection[] }[] = [
   },
   {
     title: "Administration",
-    ids: ["reports", "online-users", "audit", "staff", "users", "facilitators", "settings"],
+    ids: [
+      "reports",
+      "system-owner",
+      "online-users",
+      "audit",
+      "staff",
+      "inventory",
+      "hr",
+      "users",
+      "facilitators",
+      "settings",
+    ],
   },
 ];
 
@@ -341,9 +397,34 @@ export function StaffDashboard() {
     },
   });
   const rolesQuery = useRoles(user?.id);
-  const roles = rolesQuery.data ?? [];
-  const visibleNav = navItems.filter((item) => item.roles.some((role) => can(roles, [role])));
+  const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
+  const facilitatorEvaluationAccessQuery = useQuery({
+    queryKey: ["admin", "facilitator-evaluation-access", user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("can_view_facilitator_evaluations");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const visibleNav = navItems.filter(
+    (item) =>
+      (item.id === "system-owner"
+        ? roles.some((role) => item.roles.includes(role))
+        : item.roles.some((role) => can(roles, [role]))) ||
+      (item.id === "facilitator-evaluations" && facilitatorEvaluationAccessQuery.data === true),
+  );
   const [section, setSection] = useState<DashboardSection>("dashboard");
+  useEffect(() => {
+    if (
+      rolesQuery.isSuccess &&
+      roles.includes("system_auditor") &&
+      !can(roles, ["super_admin"]) &&
+      section === "dashboard"
+    ) {
+      setSection("audit");
+    }
+  }, [roles, rolesQuery.isSuccess, section]);
   const [expandedNavGroups, setExpandedNavGroups] = useState<Record<string, boolean>>({
     Overview: true,
     "Students & admissions": true,
@@ -423,7 +504,13 @@ export function StaffDashboard() {
   if (
     roles.includes("facilitator") &&
     !roles.some((role) =>
-      ["super_admin", "admissions_admin", "academic_admin", "content_admin"].includes(role),
+      [
+        "super_admin",
+        "system_owner",
+        "admissions_admin",
+        "academic_admin",
+        "content_admin",
+      ].includes(role),
     )
   ) {
     return (
@@ -434,7 +521,7 @@ export function StaffDashboard() {
             This account is assigned to teach specific course units.
           </p>
           <Button asChild className="mt-4">
-            <a href="/facilitator">Open facilitator portal</a>
+            <Link to="/facilitator">Open facilitator portal</Link>
           </Button>
         </section>
       </div>
@@ -474,6 +561,8 @@ export function StaffDashboard() {
       <ManagementPanel />
     ) : section === "reports" ? (
       <ReportsPanel />
+    ) : section === "system-owner" ? (
+      <SystemOwnerPanel isAuditor={!roles.includes("system_owner")} onNavigate={setSection} />
     ) : section === "online-users" ? (
       <OnlineUsersPanel />
     ) : section === "audit" ? (
@@ -494,6 +583,10 @@ export function StaffDashboard() {
       <PortalInboxPanel />
     ) : section === "course-feedback" ? (
       <CourseFeedbackPanel />
+    ) : section === "academic-calendar" ? (
+      <AcademicCalendarPanel />
+    ) : section === "facilitator-evaluations" ? (
+      <FacilitatorEvaluationPanel />
     ) : section === "facilitators" ? (
       <FacilitatorManager />
     ) : section === "holiday-program" ? (
@@ -506,12 +599,26 @@ export function StaffDashboard() {
       <>
         <FeeManagementPanel />
         <FeeStatementTemplatePanel />
-        <DataDirectory section={section} userId={user.id} />
+        <DataDirectory
+          section={section}
+          userId={user.id}
+          canExtendTime={roles.includes("system_owner")}
+        />
       </>
+    ) : section === "communications" ? (
+      <CommunicationsPanel />
+    ) : section === "hr" ? (
+      <HRManagementPanel userId={user.id} />
+    ) : section === "inventory" ? (
+      <InventoryPanel />
     ) : section === "payhero" ? (
       <PayHeroSettingsPanel />
     ) : (
-      <DataDirectory section={section} userId={user.id} />
+      <DataDirectory
+        section={section}
+        userId={user.id}
+        canExtendTime={roles.includes("system_owner")}
+      />
     );
 
   return (
@@ -528,7 +635,7 @@ export function StaffDashboard() {
           >
             {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
-          <a href="/" className="flex items-center gap-2.5">
+          <Link to="/" className="flex items-center gap-2.5">
             <img src="/images/logo.png" alt="" className="h-10 w-auto" />
             <span>
               <span className="block text-sm font-extrabold leading-tight text-brand">PROFIA</span>
@@ -536,7 +643,7 @@ export function StaffDashboard() {
                 Administration
               </span>
             </span>
-          </a>
+          </Link>
         </div>
         <div className="flex items-center gap-3">
           <NotificationBell
@@ -576,6 +683,19 @@ export function StaffDashboard() {
           </Button>
         </div>
       </header>
+      <div className="mx-auto max-w-[1600px] px-4 pt-4 sm:px-6">
+        <AdminKeywordSearch
+          onNavigate={(destination) => {
+            const target = navItems.find((item) => item.id === destination);
+            if (!target || !visibleNav.some((item) => item.id === target.id)) {
+              toast.error("You do not have access to that search result.");
+              return;
+            }
+            setSection(target.id);
+            setMobileNavOpen(false);
+          }}
+        />
+      </div>
       <div className="mx-auto flex max-w-[1600px]">
         {mobileNavOpen && (
           <button
@@ -978,7 +1098,7 @@ function StaffSignIn() {
   return (
     <div className="min-h-screen bg-muted/50">
       <header className="flex h-16 items-center justify-between border-b bg-background px-4 sm:px-8">
-        <a href="/" className="flex items-center gap-2.5" aria-label="Profia Institute home">
+        <Link to="/" className="flex items-center gap-2.5" aria-label="Profia Institute home">
           <img src="/images/logo.png" alt="" className="h-10 w-auto" />
           <span>
             <span className="block text-sm font-extrabold leading-tight text-brand">PROFIA</span>
@@ -986,10 +1106,10 @@ function StaffSignIn() {
               Institute of Professionals
             </span>
           </span>
-        </a>
-        <a href="/" className="text-sm font-semibold text-brand hover:text-primary">
+        </Link>
+        <Link to="/" className="text-sm font-semibold text-brand hover:text-primary">
           ← Back to website
-        </a>
+        </Link>
       </header>
       <main className="container-site grid min-h-[calc(100vh-4rem)] items-center gap-10 py-8 lg:grid-cols-[1fr_28rem] lg:py-12">
         <section className="relative hidden min-h-[34rem] overflow-hidden rounded-3xl bg-brand text-brand-foreground shadow-card lg:block">
@@ -3786,31 +3906,31 @@ function AuditLogPanel() {
   const query = useQuery({
     queryKey: ["admin", "audit-log"],
     queryFn: async () => {
-      const { data: entries, error } = await supabase
-        .from("audit_logs")
-        .select("id,actor_id,action,entity,details,created_at")
-        .order("created_at", { ascending: false })
-        .limit(200);
+      const { data, error } = await supabase.rpc("get_system_audit_log", { _limit: 200 });
       if (error) throw error;
-
-      const actorIds = [
-        ...new Set((entries ?? []).flatMap((entry) => (entry.actor_id ? [entry.actor_id] : []))),
-      ];
-      const { data: actors, error: actorsError } = actorIds.length
-        ? await supabase.from("profiles").select("id,full_name").in("id", actorIds)
-        : { data: [], error: null };
-      if (actorsError) throw actorsError;
-
-      const actorNames = new Map((actors ?? []).map((actor) => [actor.id, actor.full_name]));
-      return (entries ?? []).map((entry) => ({
-        id: entry.id,
-        actor:
-          (entry.actor_id && actorNames.get(entry.actor_id)?.trim()) ||
-          (entry.actor_id ? "Unknown actor" : "System"),
-        change: summarizeAuditChange(entry.action, entry.entity, entry.details),
-        createdAt: entry.created_at,
-      }));
+      if (!Array.isArray(data)) throw new Error("The audit log returned an invalid response.");
+      return data.map((item) => {
+        if (!item || Array.isArray(item) || typeof item !== "object") {
+          throw new Error("The audit log contains an invalid entry.");
+        }
+        const { id, actor_id, actor_name, action, entity, details, created_at } = item;
+        if (
+          typeof id !== "string" ||
+          typeof actor_name !== "string" ||
+          typeof action !== "string" ||
+          typeof created_at !== "string"
+        ) {
+          throw new Error("The audit log contains an entry with missing fields.");
+        }
+        return {
+          id,
+          actor: actor_id === null ? "System" : actor_name,
+          change: summarizeAuditChange(action, typeof entity === "string" ? entity : null, details),
+          createdAt: created_at,
+        };
+      });
     },
+    refetchInterval: 15_000,
   });
 
   if (query.isLoading) return <LoadingState />;
@@ -3860,7 +3980,15 @@ function AuditLogPanel() {
   );
 }
 
-function DataDirectory({ section, userId }: { section: DashboardSection; userId: string }) {
+function DataDirectory({
+  section,
+  userId,
+  canExtendTime,
+}: {
+  section: DashboardSection;
+  userId: string;
+  canExtendTime: boolean;
+}) {
   const queryClient = useQueryClient();
   const [resultsView, setResultsView] = useState<"academic" | "cats">("academic");
   const [assignmentView, setAssignmentView] = useState<
@@ -4302,7 +4430,7 @@ function DataDirectory({ section, userId }: { section: DashboardSection; userId:
       )}
       {section === "assignments" &&
         (assignmentView === "cats" ? (
-          <CatManagementPanel userId={userId} />
+          <CatManagementPanel userId={userId} canExtendTime={canExtendTime} />
         ) : assignmentView === "cat-results" ? (
           <CatResultsPanel />
         ) : assignmentView === "submissions" ? (

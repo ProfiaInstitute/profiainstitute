@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkStaffMfa } from "../_shared/staff-mfa.ts";
 import { createFeeReceipt, createFeeStatement } from "../_shared/fee-documents.ts";
+import { brandedEmailText, wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -8,7 +9,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const allowedRoles = ["super_admin", "admissions_admin"];
+const allowedRoles = ["super_admin", "system_owner", "admissions_admin"];
 const maxAttachments = 10;
 const maxAttachmentBytes = 5 * 1024 * 1024;
 const maxTotalBytes = 15 * 1024 * 1024;
@@ -219,9 +220,8 @@ Deno.serve(async (request: Request) => {
     if (attachments.some((attachment) => attachment.content.length > maxAttachmentBytes * 1.4))
       return json({ error: "Each attachment must be 5 MB or smaller." }, 413);
 
-    const emailHtml = message
-      ? `<div style="font-family:Arial,sans-serif;line-height:1.6">${escapeHtml(message).replaceAll("\n", "<br>")}</div>`
-      : "<p>Please find the attached documents from Profia Institute.</p>";
+    const emailText = message || "Please find the attached documents from Profia Institute.";
+    const emailHtml = wrapBrandedEmailHtml(subject, brandedEmailText(emailText));
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -233,7 +233,7 @@ Deno.serve(async (request: Request) => {
         from: sender,
         to: [to],
         subject,
-        text: message || "Please find the attached documents from Profia Institute.",
+        text: emailText,
         html: emailHtml,
         attachments,
       }),
@@ -529,15 +529,6 @@ function isUuid(value: string): boolean {
 
 function isEmail(value: string): boolean {
   return value.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 function json(body: Record<string, unknown>, status: number) {

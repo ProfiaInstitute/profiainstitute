@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -120,10 +121,10 @@ export function ManagementPanel() {
           </div>
           <div className="flex items-center gap-2">
             <Button asChild variant="heroOutline" size="sm">
-              <a href="/">
+              <Link to="/">
                 {" "}
                 <ArrowLeft /> Public website
-              </a>
+              </Link>
             </Button>
             <Button
               variant="heroOutline"
@@ -229,9 +230,9 @@ function AdminSignIn() {
         onSubmit={submit}
         className="w-full max-w-md space-y-5 rounded-2xl border bg-card p-6 shadow-card sm:p-8"
       >
-        <a href="/" className="text-sm font-medium text-primary hover:underline">
+        <Link to="/" className="text-sm font-medium text-primary hover:underline">
           ← Profia Institute website
-        </a>
+        </Link>
         <div>
           <p className="eyebrow">Secure staff access</p>
           <h1 className="mt-2 text-2xl font-bold text-brand">Admin sign in</h1>

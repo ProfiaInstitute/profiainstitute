@@ -37,6 +37,9 @@ verify_jwt = true
 [functions.admin-send-email]
 verify_jwt = true
 
+[functions.send-bulk-emails]
+verify_jwt = true
+
 [functions.send-fee-reminders]
 verify_jwt = true
 

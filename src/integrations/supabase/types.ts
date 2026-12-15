@@ -18,27 +18,57 @@ export type Database = {
       academic_years: {
         Row: {
           created_at: string;
+          ends_on: string | null;
           id: string;
           is_current: boolean;
           name: string;
+          starts_on: string | null;
           updated_at: string;
         };
         Insert: {
           created_at?: string;
+          ends_on?: string | null;
           id?: string;
           is_current?: boolean;
           name: string;
+          starts_on?: string | null;
           updated_at?: string;
         };
         Update: {
           created_at?: string;
+          ends_on?: string | null;
           id?: string;
           is_current?: boolean;
           name?: string;
+          starts_on?: string | null;
           updated_at?: string;
         };
         Relationships: [];
       };
+      academic_terms: TableShape<
+        {
+          academic_year_id: string;
+          created_at: string;
+          created_by: string | null;
+          ends_on: string;
+          id: string;
+          is_current: boolean;
+          name: string;
+          starts_on: string;
+          updated_at: string;
+        },
+        {
+          academic_year_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          ends_on: string;
+          id?: string;
+          is_current?: boolean;
+          name: string;
+          starts_on: string;
+          updated_at?: string;
+        }
+      >;
       announcements: {
         Row: {
           attachment_type: string | null;
@@ -220,7 +250,7 @@ export type Database = {
           course_id: string | null;
           created_at: string;
           date_of_birth: string | null;
-          email: string;
+          email: string | null;
           first_name: string;
           gender: string | null;
           heard_about: string | null;
@@ -254,7 +284,7 @@ export type Database = {
           course_id?: string | null;
           created_at?: string;
           date_of_birth?: string | null;
-          email: string;
+          email?: string | null;
           first_name: string;
           gender?: string | null;
           heard_about?: string | null;
@@ -1929,6 +1959,92 @@ export type Database = {
           updated_at?: string;
         }
       >;
+      facilitator_evaluation_periods: TableShape<
+        {
+          academic_year_id: string;
+          academic_term_id: string | null;
+          closed_at: string | null;
+          created_at: string;
+          id: string;
+          invitation_error: string | null;
+          invitation_failed_count: number;
+          invitation_sent_at: string | null;
+          invitation_sent_count: number;
+          opened_at: string;
+          opened_by: string;
+          status: string;
+          term_label: string;
+        },
+        {
+          academic_year_id: string;
+          academic_term_id?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          id?: string;
+          invitation_error?: string | null;
+          invitation_failed_count?: number;
+          invitation_sent_at?: string | null;
+          invitation_sent_count?: number;
+          opened_at?: string;
+          opened_by?: string;
+          status?: string;
+          term_label: string;
+        }
+      >;
+      facilitator_evaluation_viewers: TableShape<
+        { granted_at: string; granted_by: string; user_id: string },
+        { granted_at?: string; granted_by?: string; user_id: string }
+      >;
+      facilitator_evaluation_responses: TableShape<
+        {
+          comments: string | null;
+          communication_support: number;
+          content_delivery: number;
+          facilitator_id: string;
+          id: string;
+          overall_rating: number;
+          period_id: string;
+          punctuality: number;
+          student_id: string;
+          student_treatment: number;
+          submitted_at: string;
+          unit_id: string;
+        },
+        {
+          comments?: string | null;
+          communication_support: number;
+          content_delivery: number;
+          facilitator_id: string;
+          id?: string;
+          overall_rating: number;
+          period_id: string;
+          punctuality: number;
+          student_id: string;
+          student_treatment: number;
+          submitted_at?: string;
+          unit_id: string;
+        }
+      >;
+      facilitator_evaluation_invitation_deliveries: TableShape<
+        {
+          email: string;
+          error: string | null;
+          period_id: string;
+          sent_at: string | null;
+          status: string;
+          student_id: string;
+          updated_at: string;
+        },
+        {
+          email: string;
+          error?: string | null;
+          period_id: string;
+          sent_at?: string | null;
+          status?: string;
+          student_id: string;
+          updated_at?: string;
+        }
+      >;
       portal_conversations: TableShape<
         { created_at: string; id: string; student_id: string; updated_at: string },
         { created_at?: string; id?: string; student_id: string; updated_at?: string }
@@ -2690,11 +2806,513 @@ export type Database = {
         };
         Relationships: [];
       };
+      hr_employees: TableShape<
+        {
+          created_at: string;
+          created_by: string | null;
+          department: string;
+          email: string | null;
+          employee_number: string;
+          employment_type: string;
+          end_date: string | null;
+          first_name: string;
+          hire_date: string | null;
+          id: string;
+          is_leadership: boolean;
+          job_title: string;
+          last_name: string;
+          manager_employee_id: string | null;
+          middle_name: string | null;
+          onboarding_status: string;
+          phone: string | null;
+          status: string;
+          updated_at: string;
+          user_id: string | null;
+        },
+        {
+          created_at?: string;
+          created_by?: string | null;
+          department: string;
+          email?: string | null;
+          employee_number?: string;
+          employment_type?: string;
+          end_date?: string | null;
+          first_name: string;
+          hire_date?: string | null;
+          id?: string;
+          is_leadership?: boolean;
+          job_title: string;
+          last_name: string;
+          manager_employee_id?: string | null;
+          middle_name?: string | null;
+          onboarding_status?: string;
+          phone?: string | null;
+          status?: string;
+          updated_at?: string;
+          user_id?: string | null;
+        }
+      >;
+      hr_documents: TableShape<
+        {
+          created_at: string;
+          created_by: string | null;
+          document_type: string;
+          employee_id: string;
+          file_name: string;
+          file_path: string;
+          file_size_bytes: number;
+          id: string;
+        },
+        {
+          created_at?: string;
+          created_by?: string | null;
+          document_type: string;
+          employee_id: string;
+          file_name: string;
+          file_path: string;
+          file_size_bytes: number;
+          id?: string;
+        }
+      >;
+      hr_leave_requests: TableShape<
+        {
+          created_at: string;
+          decided_at: string | null;
+          decided_by: string | null;
+          decision_note: string | null;
+          employee_id: string;
+          end_date: string;
+          id: string;
+          leave_type: string;
+          reason: string;
+          requested_by: string | null;
+          start_date: string;
+          status: string;
+          updated_at: string;
+        },
+        {
+          created_at?: string;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          decision_note?: string | null;
+          employee_id: string;
+          end_date: string;
+          id?: string;
+          leave_type: string;
+          reason: string;
+          requested_by?: string | null;
+          start_date: string;
+          status?: string;
+          updated_at?: string;
+        }
+      >;
+      hr_attendance: TableShape<
+        {
+          attendance_date: string;
+          check_in_at: string | null;
+          check_out_at: string | null;
+          created_at: string;
+          created_by: string | null;
+          employee_id: string;
+          id: string;
+          notes: string | null;
+          status: string;
+          updated_at: string;
+        },
+        {
+          attendance_date: string;
+          check_in_at?: string | null;
+          check_out_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          employee_id: string;
+          id?: string;
+          notes?: string | null;
+          status?: string;
+          updated_at?: string;
+        }
+      >;
+      hr_candidates: TableShape<
+        {
+          created_at: string;
+          created_by: string | null;
+          department: string | null;
+          email: string;
+          first_name: string;
+          hired_employee_id: string | null;
+          id: string;
+          last_name: string;
+          notes: string | null;
+          phone: string | null;
+          position: string;
+          source: string | null;
+          stage: string;
+          updated_at: string;
+        },
+        {
+          created_at?: string;
+          created_by?: string | null;
+          department?: string | null;
+          email: string;
+          first_name: string;
+          hired_employee_id?: string | null;
+          id?: string;
+          last_name: string;
+          notes?: string | null;
+          phone?: string | null;
+          position: string;
+          source?: string | null;
+          stage?: string;
+          updated_at?: string;
+        }
+      >;
+      hr_performance_reviews: TableShape<
+        {
+          created_at: string;
+          development_goals: string | null;
+          employee_id: string;
+          id: string;
+          rating: number;
+          review_date: string;
+          review_period: string;
+          reviewer_id: string | null;
+          status: string;
+          strengths: string | null;
+          summary: string;
+          updated_at: string;
+        },
+        {
+          created_at?: string;
+          development_goals?: string | null;
+          employee_id: string;
+          id?: string;
+          rating: number;
+          review_date?: string;
+          review_period: string;
+          reviewer_id?: string | null;
+          status?: string;
+          strengths?: string | null;
+          summary: string;
+          updated_at?: string;
+        }
+      >;
+      hr_training_records: TableShape<
+        {
+          completed_on: string | null;
+          course_title: string;
+          created_at: string;
+          created_by: string | null;
+          employee_id: string;
+          expires_on: string | null;
+          id: string;
+          notes: string | null;
+          provider: string | null;
+          starts_on: string | null;
+          status: string;
+          updated_at: string;
+        },
+        {
+          completed_on?: string | null;
+          course_title: string;
+          created_at?: string;
+          created_by?: string | null;
+          employee_id: string;
+          expires_on?: string | null;
+          id?: string;
+          notes?: string | null;
+          provider?: string | null;
+          starts_on?: string | null;
+          status?: string;
+          updated_at?: string;
+        }
+      >;
+      inventory_categories: TableShape<
+        {
+          code: string;
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          id: string;
+          is_active: boolean;
+          name: string;
+          updated_at: string;
+        },
+        {
+          code: string;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          updated_at?: string;
+        }
+      >;
+      inventory_items: TableShape<
+        {
+          assigned_to: string | null;
+          barcode_value: string;
+          brand: string | null;
+          category_id: string;
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          id: string;
+          item_condition: string;
+          location: string | null;
+          model: string | null;
+          name: string;
+          purchase_cost: number | null;
+          purchase_date: string | null;
+          serial_number: string;
+          status: string;
+          updated_at: string;
+          warranty_expires_on: string | null;
+        },
+        {
+          assigned_to?: string | null;
+          barcode_value?: string;
+          brand?: string | null;
+          category_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          id?: string;
+          item_condition?: string;
+          location?: string | null;
+          model?: string | null;
+          name: string;
+          purchase_cost?: number | null;
+          purchase_date?: string | null;
+          serial_number?: string;
+          status?: string;
+          updated_at?: string;
+          warranty_expires_on?: string | null;
+        }
+      >;
+      inventory_requisitions: TableShape<
+        {
+          category_id: string;
+          created_at: string;
+          department: string;
+          fulfilled_at: string | null;
+          fulfilled_item_id: string | null;
+          id: string;
+          needed_by: string | null;
+          purpose: string;
+          requested_item: string;
+          requested_item_id: string | null;
+          requester_name: string;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          reviewed_by_name: string | null;
+          review_note: string | null;
+          status: string;
+          submitted_by: string | null;
+          submitted_by_name: string;
+          updated_at: string;
+        },
+        {
+          category_id: string;
+          created_at?: string;
+          department: string;
+          fulfilled_at?: string | null;
+          fulfilled_item_id?: string | null;
+          id?: string;
+          needed_by?: string | null;
+          purpose: string;
+          requested_item: string;
+          requested_item_id?: string | null;
+          requester_name: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          reviewed_by_name?: string | null;
+          review_note?: string | null;
+          status?: string;
+          submitted_by?: string | null;
+          submitted_by_name?: string;
+          updated_at?: string;
+        }
+      >;
+      inventory_movements: TableShape<
+        {
+          actor_id: string | null;
+          actor_name: string;
+          barcode_value: string;
+          counterparty_name: string;
+          created_at: string;
+          department: string | null;
+          event_type: string;
+          expected_return_on: string | null;
+          from_status: string;
+          id: string;
+          item_condition: string;
+          item_id: string;
+          item_name: string;
+          notes: string | null;
+          requisition_id: string | null;
+          serial_number: string;
+          to_status: string;
+        },
+        {
+          actor_id?: string | null;
+          actor_name: string;
+          barcode_value: string;
+          counterparty_name: string;
+          created_at?: string;
+          department?: string | null;
+          event_type: string;
+          expected_return_on?: string | null;
+          from_status: string;
+          id?: string;
+          item_condition: string;
+          item_id: string;
+          item_name: string;
+          notes?: string | null;
+          requisition_id?: string | null;
+          serial_number: string;
+          to_status: string;
+        }
+      >;
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
+      extend_cat_attempt_time: {
+        Args: {
+          _assessment_id: string | null;
+          _attempt_id: string | null;
+          _minutes: number;
+          _reason: string;
+        };
+        Returns: number;
+      };
+      get_cat_attempt_deadline: {
+        Args: { _attempt_id: string };
+        Returns: string;
+      };
+      get_system_audit_log: {
+        Args: { _limit?: number };
+        Returns: Json;
+      };
+      record_masked_user_directory_export: {
+        Args: { _reason: string; _row_count: number };
+        Returns: undefined;
+      };
+      record_system_report_export: {
+        Args: { _reason: string };
+        Returns: undefined;
+      };
+      request_user_support_access: {
+        Args: { _reason: string; _target_user_id: string };
+        Returns: string;
+      };
+      get_my_support_access_requests: {
+        Args: never;
+        Returns: Json;
+      };
+      respond_to_support_access: {
+        Args: { _accept: boolean; _session_id: string };
+        Returns: undefined;
+      };
+      end_support_access: {
+        Args: { _session_id: string };
+        Returns: undefined;
+      };
+      list_my_support_access_sessions: {
+        Args: never;
+        Returns: Json;
+      };
+      get_support_access_snapshot: {
+        Args: { _session_id: string };
+        Returns: Json;
+      };
+      get_system_health_report: {
+        Args: never;
+        Returns: Json;
+      };
+      save_academic_year: {
+        Args: {
+          _ends_on: string | null;
+          _is_current: boolean;
+          _name: string;
+          _starts_on: string | null;
+          _year_id: string | null;
+        };
+        Returns: string;
+      };
+      save_academic_term: {
+        Args: {
+          _academic_year_id: string;
+          _ends_on: string;
+          _is_current: boolean;
+          _name: string;
+          _starts_on: string;
+          _term_id: string | null;
+        };
+        Returns: string;
+      };
+      search_admin_records: {
+        Args: { _keyword: string };
+        Returns: {
+          kind: string;
+          record_id: string;
+          section: string;
+          subtitle: string;
+          title: string;
+        }[];
+      };
+      can_view_facilitator_evaluations: {
+        Args: never;
+        Returns: boolean;
+      };
+      get_my_pending_facilitator_evaluations: {
+        Args: never;
+        Returns: {
+          academic_year: string;
+          facilitator_id: string;
+          facilitator_name: string;
+          period_id: string;
+          term_label: string;
+          unit_id: string;
+          unit_title: string;
+        }[];
+      };
+      submit_my_facilitator_evaluation: {
+        Args: {
+          _comments?: string | null;
+          _communication_support: number;
+          _content_delivery: number;
+          _facilitator_id: string;
+          _overall_rating: number;
+          _period_id: string;
+          _punctuality: number;
+          _student_treatment: number;
+          _unit_id: string;
+        };
+        Returns: string;
+      };
+      get_facilitator_evaluation_results: {
+        Args: never;
+        Returns: {
+          academic_year: string;
+          comments: string | null;
+          communication_support: number;
+          content_delivery: number;
+          facilitator_name: string;
+          overall_rating: number;
+          period_id: string;
+          punctuality: number;
+          response_id: string;
+          student_email: string | null;
+          student_name: string;
+          student_treatment: number;
+          submitted_at: string;
+          term_label: string;
+          unit_title: string;
+        }[];
+      };
       can_join_live_class: {
         Args: { _session_id: string };
         Returns: boolean;
@@ -2727,6 +3345,15 @@ export type Database = {
       log_auth_event: { Args: { _event: string }; Returns: undefined };
       remove_my_presence: { Args: never; Returns: undefined };
       staff_email_mfa_verified: { Args: never; Returns: boolean };
+      hire_hr_candidate: {
+        Args: {
+          _candidate_id: string;
+          _department: string;
+          _hire_date: string;
+          _job_title: string;
+        };
+        Returns: string;
+      };
       register_student_device_session: { Args: never; Returns: boolean };
       student_device_session_is_current: { Args: never; Returns: boolean };
       record_cat_visibility_loss: {
@@ -2947,7 +3574,10 @@ export type Database = {
       };
       save_my_kasneb_number: { Args: { _kasneb_number: string }; Returns: string };
       start_cat_attempt: { Args: { _assessment_id: string }; Returns: Json };
-      submit_cat_attempt: { Args: { _attempt_id: string }; Returns: Json };
+      submit_cat_attempt: {
+        Args: { _attempt_id: string; _automatic?: boolean };
+        Returns: Json;
+      };
       list_faq_search_insights: {
         Args: { _days?: number };
         Returns: {
@@ -3146,10 +3776,36 @@ export type Database = {
         Args: { _enabled: boolean };
         Returns: undefined;
       };
+      review_inventory_requisition: {
+        Args: { _decision: string; _requisition_id: string; _review_note?: string | null };
+        Returns: undefined;
+      };
+      issue_inventory_item: {
+        Args: {
+          _counterparty_name: string;
+          _department: string;
+          _expected_return_on?: string | null;
+          _item_id: string;
+          _notes?: string | null;
+          _requisition_id?: string | null;
+        };
+        Returns: undefined;
+      };
+      return_inventory_item: {
+        Args: {
+          _condition: string;
+          _counterparty_name: string;
+          _item_id: string;
+          _notes?: string | null;
+        };
+        Returns: undefined;
+      };
     };
     Enums: {
       app_role:
         | "super_admin"
+        | "system_owner"
+        | "system_auditor"
         | "admissions_admin"
         | "academic_admin"
         | "content_admin"

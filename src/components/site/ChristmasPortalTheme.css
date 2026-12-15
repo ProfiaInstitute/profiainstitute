@@ -1,0 +1,190 @@
+.christmas-portal {
+  --background: oklch(0.989 0.012 78);
+  --accent: oklch(0.95 0.035 77);
+  --accent-foreground: oklch(0.36 0.13 22);
+  --ring: oklch(0.69 0.14 73);
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  overflow: clip;
+  background:
+    radial-gradient(ellipse at 50% 0, oklch(0.36 0.13 22 / 0.08), transparent 38rem),
+    radial-gradient(ellipse at 0 100%, oklch(0.69 0.14 73 / 0.07), transparent 30rem),
+    linear-gradient(180deg, oklch(0.989 0.012 78), oklch(1 0 0) 48%, oklch(0.989 0.012 78));
+}
+
+.christmas-welcome {
+  position: relative;
+  z-index: 15;
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  overflow: hidden;
+  border-bottom: 2px solid #e56b32;
+  background: #680915;
+  padding: 7px 44px;
+  color: #fff7e6;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-align: center;
+}
+
+.christmas-welcome-bell {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+
+.christmas-welcome-tree {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  width: 28px;
+  height: 42px;
+  transform: translateY(-50%);
+  opacity: 0.78;
+}
+
+.christmas-welcome-tree-left {
+  left: 8px;
+}
+
+.christmas-welcome-tree-right {
+  right: 8px;
+}
+
+.christmas-welcome-copy {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.christmas-welcome-divider {
+  color: #f4d58d;
+}
+
+.christmas-welcome-subtitle {
+  color: #f4d58d;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.christmas-snow-layer {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.christmas-portal-content {
+  position: relative;
+  z-index: 10;
+}
+
+.christmas-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.christmas-snowflake {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 7px 2px rgb(255 255 255 / 54%);
+  animation: christmas-fall linear infinite;
+  will-change: transform;
+}
+
+.christmas-sleigh-flight {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: 0;
+  width: min(165px, 36vw);
+  opacity: 0.62;
+  animation: christmas-banner-flight 25s linear infinite;
+  will-change: transform;
+}
+
+.christmas-sleigh {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 3px 4px rgb(35 22 17 / 17%));
+}
+
+@keyframes christmas-fall {
+  from {
+    transform: translate3d(0, -4vh, 0) rotate(0);
+  }
+  to {
+    transform: translate3d(42px, 110vh, 0) rotate(300deg);
+  }
+}
+
+@keyframes christmas-banner-flight {
+  from {
+    transform: translate3d(-120%, -50%, 0);
+  }
+  to {
+    transform: translate3d(calc(100vw + 120%), -50%, 0);
+  }
+}
+
+@media (max-width: 640px) {
+  .christmas-welcome {
+    gap: 8px;
+    padding-inline: 32px;
+    font-size: 12px;
+  }
+
+  .christmas-welcome-copy {
+    gap: 8px;
+  }
+
+  .christmas-welcome-subtitle,
+  .christmas-welcome-divider {
+    display: none;
+  }
+
+  .christmas-welcome-tree {
+    width: 21px;
+    height: 32px;
+  }
+
+  .christmas-welcome-tree-left {
+    left: 4px;
+  }
+
+  .christmas-welcome-tree-right {
+    right: 4px;
+  }
+
+  .christmas-sleigh-flight {
+    width: 120px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-snowflake {
+    display: none;
+  }
+
+  .christmas-sleigh-flight {
+    left: 42%;
+    animation: none;
+    opacity: 0.4;
+    transform: translate3d(0, -50%, 0);
+  }
+}

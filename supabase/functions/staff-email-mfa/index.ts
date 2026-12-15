@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type StaffMfaClient = ReturnType<typeof createClient<any>>;
@@ -203,20 +204,10 @@ function maskEmail(email: string) {
 }
 
 function renderEmail(code: string) {
-  return `<!doctype html>
-<html lang="en">
-  <body style="margin:0;background:#f4f1eb;padding:32px 16px;font-family:Arial,sans-serif;color:#243247">
-    <table role="presentation" style="width:100%;max-width:560px;margin:0 auto;border-collapse:collapse;background:#fff;border:1px solid #e3e7ed;border-radius:12px">
-      <tr><td style="padding:32px">
-        <p style="margin:0;color:#9a6b22;font-size:12px;font-weight:700;letter-spacing:1px">PROFIA INSTITUTE</p>
-        <h1 style="margin:16px 0 8px;color:#18324b;font-size:24px">Verify your staff sign-in</h1>
-        <p style="margin:0;color:#516174;font-size:15px;line-height:1.6">Use this one-time code to complete your sign-in. It expires in 10 minutes.</p>
-        <p style="margin:24px 0;padding:16px;background:#f7f5f0;border-radius:8px;text-align:center;color:#18324b;font-size:32px;font-weight:700;letter-spacing:8px">${code}</p>
-        <p style="margin:0;color:#687789;font-size:13px;line-height:1.6">Never share this code. If you did not request it, ignore this email and contact your administrator if you notice unusual activity.</p>
-      </td></tr>
-    </table>
-  </body>
-</html>`;
+  const content = `<p style="margin:0 0 16px;font-size:16px;line-height:1.6">Use this one-time code to complete your sign-in. It expires in 10 minutes.</p>
+    <p style="margin:24px 0;padding:16px;background:#f6f3ee;border-left:3px solid #e56b32;text-align:center;color:#680915;font-size:32px;font-weight:700;letter-spacing:8px">${code}</p>
+    <p style="margin:0;color:#625b58;font-size:13px;line-height:1.6">Never share this code. If you did not request it, ignore this email and contact your administrator if you notice unusual activity.</p>`;
+  return wrapBrandedEmailHtml("Verify your staff sign-in", content);
 }
 
 function json(body: Record<string, unknown>, status: number) {

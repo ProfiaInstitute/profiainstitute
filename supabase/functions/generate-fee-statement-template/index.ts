@@ -43,7 +43,7 @@ Deno.serve(async (request: Request) => {
     .from("user_roles")
     .select("id")
     .eq("user_id", authData.user.id)
-    .eq("role", "super_admin")
+    .in("role", ["super_admin", "system_owner"])
     .maybeSingle();
   if (roleError) {
     console.error("Could not verify statement template access:", roleError.message);

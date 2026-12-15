@@ -113,7 +113,9 @@ Deno.serve(async (request: Request) => {
   }
 
   const roleNames = (roles ?? []).map(({ role }) => role);
-  const isAdmin = roleNames.some((role) => role === "super_admin" || role === "academic_admin");
+  const isAdmin = roleNames.some(
+    (role) => role === "super_admin" || role === "system_owner" || role === "academic_admin",
+  );
   const isFacilitator = session.facilitator_id === authData.user.id;
 
   const [{ data: profile, error: profileError }, { data: student, error: studentError }] =

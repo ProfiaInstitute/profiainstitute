@@ -29,6 +29,8 @@ import { signOutWithAudit } from "@/lib/auth";
 import { clearSessionActivity, watchSessionInactivity } from "@/lib/session-security";
 import { toast } from "sonner";
 import { StaffMfaGate } from "@/components/auth/StaffMfaGate";
+import { SupportAccessNotice } from "@/components/site/SupportAccessNotice";
+import { ChristmasPortalTheme } from "@/components/site/ChristmasPortalTheme";
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -233,7 +235,9 @@ function RootComponent() {
   const portalPath = pathname.toLowerCase();
   const isFacilitatorApp = portalPath.startsWith("/facilitator");
   const isStudentApp = portalPath.startsWith("/student");
-  const isApp = portalPath.startsWith("/admin") || isStudentApp || isFacilitatorApp;
+  const isAdminApp = portalPath.startsWith("/admin");
+  const isApp = isAdminApp || isStudentApp || isFacilitatorApp;
+  const hasChristmasTheme = isAdminApp || isStudentApp;
   const manifestHref = isFacilitatorApp
     ? "/facilitator.webmanifest"
     : isStudentApp
@@ -355,15 +359,22 @@ function RootComponent() {
         <PageLoadOverlay />
         {!isApp && <SiteHeader />}
         <main>
-          <div
-            ref={publicContentRef}
-            key={pathname}
-            className={isApp ? undefined : "page-transition"}
-          >
-            <StaffMfaGate>
-              <Outlet />
-            </StaffMfaGate>
-          </div>
+          <StaffMfaGate>
+            {isApp && <SupportAccessNotice />}
+            <div
+              ref={publicContentRef}
+              key={pathname}
+              className={isApp ? undefined : "page-transition"}
+            >
+              {hasChristmasTheme ? (
+                <ChristmasPortalTheme>
+                  <Outlet />
+                </ChristmasPortalTheme>
+              ) : (
+                <Outlet />
+              )}
+            </div>
+          </StaffMfaGate>
         </main>
         {!isApp && <SiteFooter />}
         {!isApp && <WhatsAppFloat />}

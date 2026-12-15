@@ -74,7 +74,7 @@ const sources = [
   },
 ] as const;
 
-const allowedRoles = ["super_admin", "admissions_admin", "academic_admin"];
+const allowedRoles = ["super_admin", "system_owner", "admissions_admin", "academic_admin"];
 const maxFeedBytes = 2_000_000;
 
 Deno.serve(async (request: Request) => {

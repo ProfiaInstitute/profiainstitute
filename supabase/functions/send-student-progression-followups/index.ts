@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { brandedEmailText, wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -44,6 +45,7 @@ Deno.serve(async (request: Request) => {
       .replaceAll("{student_number}", message.student_number)
       .replaceAll("{next_course}", message.next_course)
       .replaceAll("{enrolment_link}", nextLevelUrl);
+    const emailText = `${text}\n\nContinue your studies: ${nextLevelUrl}\n\nStudent number: ${message.student_number}`;
     let deliveryError: string | null = null;
     try {
       const response = await fetch("https://api.resend.com/emails", {
@@ -57,7 +59,8 @@ Deno.serve(async (request: Request) => {
           from: sender,
           to: [message.student_email],
           subject: message.subject,
-          text: `${text}\n\nContinue your studies: ${nextLevelUrl}\n\nStudent number: ${message.student_number}`,
+          text: emailText,
+          html: wrapBrandedEmailHtml(message.subject, brandedEmailText(emailText)),
         }),
       });
       if (!response.ok) {

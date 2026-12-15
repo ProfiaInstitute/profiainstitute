@@ -138,7 +138,13 @@ function newQuestion(): QuestionDraft {
   };
 }
 
-export function CatManagementPanel({ userId }: { userId: string }) {
+export function CatManagementPanel({
+  userId,
+  canExtendTime,
+}: {
+  userId: string;
+  canExtendTime: boolean;
+}) {
   const queryClient = useQueryClient();
   const draftKey = createSessionDraftKey(userId, "admin-cat-creation");
   const [restoredDraft] = useState(() => readSessionDraft(draftKey, isCatCreationDraft));
@@ -445,6 +451,26 @@ export function CatManagementPanel({ userId }: { userId: string }) {
       }
     }
     await queryClient.invalidateQueries({ queryKey: ["admin", "cat-assessments"] });
+  }
+
+  async function extendCatTime(target: {
+    assessmentId: string | null;
+    attemptId: string | null;
+    minutes: number;
+    reason: string;
+  }) {
+    const { data, error } = await supabase.rpc("extend_cat_attempt_time", {
+      _assessment_id: target.assessmentId,
+      _attempt_id: target.attemptId,
+      _minutes: target.minutes,
+      _reason: target.reason,
+    });
+    if (error) throw error;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "cat-assessments"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "audit-log"] }),
+    ]);
+    return data;
   }
 
   const createMutation = useMutation({
@@ -1082,9 +1108,11 @@ export function CatManagementPanel({ userId }: { userId: string }) {
                 <CatResultCard
                   key={cat.id}
                   cat={cat}
+                  canExtendTime={canExtendTime}
                   units={(linkedUnitsQuery.data ?? []).filter(
                     (unit) => unit.course_id === cat.courseId,
                   )}
+                  onExtendTime={extendCatTime}
                   onSaveChanges={(values) => updateCat(cat, values)}
                   onUnitChanged={async (assessmentId, nextUnitId) => {
                     const { error } = await supabase.rpc("set_cat_assessment_unit", {
@@ -1498,12 +1526,15 @@ function CatEditForm({
 
 function CatResultCard({
   cat,
+  canExtendTime,
   units,
   onSaveChanges,
+  onExtendTime,
   onUnitChanged,
   onReused,
 }: {
   cat: AdminCat;
+  canExtendTime: boolean;
   units: {
     id: string;
     title: string;
@@ -1513,19 +1544,70 @@ function CatResultCard({
     level: { name: string } | null;
   }[];
   onSaveChanges: (values: CatEditValues) => Promise<void>;
+  onExtendTime: (target: {
+    assessmentId: string | null;
+    attemptId: string | null;
+    minutes: number;
+    reason: string;
+  }) => Promise<number>;
   onUnitChanged: (assessmentId: string, unitId: string) => Promise<void>;
   onReused: () => Promise<void>;
 }) {
   const now = Date.now();
   const submittedAttempts = cat.attempts.filter((attempt) => attempt.submittedAt);
+  const activeAttempts = cat.attempts.filter((attempt) => !attempt.submittedAt);
   const [unitId, setUnitId] = useState(cat.unitId ?? "");
   const [savingUnit, setSavingUnit] = useState(false);
+  const [bulkMinutes, setBulkMinutes] = useState("15");
+  const [bulkReason, setBulkReason] = useState("");
+  const [attemptMinutes, setAttemptMinutes] = useState("15");
+  const [attemptReason, setAttemptReason] = useState("");
+  const [extending, setExtending] = useState<string | null>(null);
   const state =
     now < Date.parse(cat.opensAt)
       ? "Scheduled"
       : now < Date.parse(cat.closesAt)
         ? "Open"
         : "Closed";
+  async function submitExtension(
+    event: FormEvent<HTMLFormElement>,
+    scope: "assessment" | string,
+    minutes: string,
+    reason: string,
+  ) {
+    event.preventDefault();
+    const parsedMinutes = Number(minutes);
+    if (!Number.isInteger(parsedMinutes) || parsedMinutes < 1 || parsedMinutes > 360) {
+      toast.error("Enter an extension from 1 to 360 minutes.");
+      return;
+    }
+    if (reason.trim().length < 8 || reason.trim().length > 500) {
+      toast.error("Enter a reason of 8 to 500 characters.");
+      return;
+    }
+    setExtending(scope);
+    try {
+      const count = await onExtendTime({
+        assessmentId: scope === "assessment" ? cat.id : null,
+        attemptId: scope === "assessment" ? null : scope,
+        minutes: parsedMinutes,
+        reason: reason.trim(),
+      });
+      toast.success(
+        scope === "assessment"
+          ? `Added ${parsedMinutes} minutes to ${count} active CAT attempt${count === 1 ? "" : "s"}.`
+          : `Added ${parsedMinutes} minutes to the selected CAT attempt.`,
+      );
+      if (scope === "assessment") setBulkReason("");
+      else setAttemptReason("");
+    } catch (error) {
+      toast.error("Could not extend CAT time", {
+        description: error instanceof Error ? error.message : "The request could not be completed.",
+      });
+    } finally {
+      setExtending(null);
+    }
+  }
 
   return (
     <article className="space-y-3 rounded-lg border p-4">
@@ -1647,6 +1729,45 @@ function CatResultCard({
       {cat.attempts.length ? (
         <div className="space-y-2 border-t pt-3">
           <h4 className="text-sm font-semibold">Student attempts · {cat.attempts.length}</h4>
+          {canExtendTime && activeAttempts.length > 0 && (
+            <form
+              className="grid gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3 sm:grid-cols-[120px_1fr_auto]"
+              onSubmit={(event) =>
+                void submitExtension(event, "assessment", bulkMinutes, bulkReason)
+              }
+            >
+              <label className="grid gap-1 text-xs font-medium">
+                Minutes for all active attempts
+                <Input
+                  type="number"
+                  min={1}
+                  max={360}
+                  step={1}
+                  required
+                  value={bulkMinutes}
+                  onChange={(event) => setBulkMinutes(event.target.value)}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-medium">
+                Reason (recorded in audit log)
+                <Input
+                  minLength={8}
+                  maxLength={500}
+                  required
+                  value={bulkReason}
+                  onChange={(event) => setBulkReason(event.target.value)}
+                />
+              </label>
+              <Button
+                type="submit"
+                size="sm"
+                className="self-end"
+                disabled={extending === "assessment"}
+              >
+                {extending === "assessment" ? "Extending…" : "Extend all active"}
+              </Button>
+            </form>
+          )}
           {cat.attempts.map((attempt) => (
             <details key={attempt.id} className="rounded-md border bg-muted/20 p-3">
               <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">
@@ -1678,6 +1799,46 @@ function CatResultCard({
                 . Events may have legitimate causes and are for staff review only; they do not
                 trigger automatic grading penalties.
               </p>
+              {canExtendTime && !attempt.submittedAt && (
+                <form
+                  className="mt-3 grid gap-2 rounded-md border bg-background p-3 sm:grid-cols-[120px_1fr_auto]"
+                  onSubmit={(event) =>
+                    void submitExtension(event, attempt.id, attemptMinutes, attemptReason)
+                  }
+                >
+                  <label className="grid gap-1 text-xs font-medium">
+                    Extra minutes
+                    <Input
+                      type="number"
+                      min={1}
+                      max={360}
+                      step={1}
+                      required
+                      value={attemptMinutes}
+                      onChange={(event) => setAttemptMinutes(event.target.value)}
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-medium">
+                    Reason (recorded in audit log)
+                    <Input
+                      minLength={8}
+                      maxLength={500}
+                      required
+                      value={attemptReason}
+                      onChange={(event) => setAttemptReason(event.target.value)}
+                    />
+                  </label>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="outline"
+                    className="self-end"
+                    disabled={extending === attempt.id}
+                  >
+                    {extending === attempt.id ? "Extending…" : "Extend attempt"}
+                  </Button>
+                </form>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button
                   type="button"

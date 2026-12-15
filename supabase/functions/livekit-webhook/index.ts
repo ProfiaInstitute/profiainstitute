@@ -75,7 +75,10 @@ Deno.serve(async (request: Request) => {
     const participantRole =
       session.facilitator_id === userId
         ? "facilitator"
-        : roleNames.some((role) => role === "super_admin" || role === "academic_admin")
+        : roleNames.some(
+              (role) =>
+                role === "super_admin" || role === "system_owner" || role === "academic_admin",
+            )
           ? "admin"
           : "student";
     ({ error } = await supabase.rpc("record_live_class_join", {

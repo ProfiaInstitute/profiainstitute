@@ -230,42 +230,6 @@
     transform: scale(0.72);
     opacity: 0;
   }
-  @keyframes document-print-enter {
-    from {
-      opacity: 0;
-      transform: translateY(14px) scale(0.96);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-  @keyframes document-print-feed {
-    0% {
-      transform: translateY(-98%);
-    }
-    22% {
-      transform: translateY(-74%);
-    }
-    55% {
-      transform: translateY(-32%);
-    }
-    100% {
-      transform: translateY(0);
-    }
-  }
-  @keyframes document-print-shake {
-    0%,
-    100% {
-      transform: translateX(0);
-    }
-    25% {
-      transform: translateX(-1px);
-    }
-    75% {
-      transform: translateX(1px);
-    }
-  }
   70% {
     transform: scale(1.12);
     opacity: 1;
@@ -273,6 +237,42 @@
   100% {
     transform: scale(1);
     opacity: 1;
+  }
+}
+@keyframes document-print-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes document-print-feed {
+  0% {
+    transform: translateY(-98%);
+  }
+  22% {
+    transform: translateY(-74%);
+  }
+  55% {
+    transform: translateY(-32%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes document-print-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1px);
+  }
+  75% {
+    transform: translateX(1px);
   }
 }
 @keyframes loading-shimmer {
@@ -510,6 +510,36 @@ a[href] {
     transparent 4px
   );
 }
+.document-print-paper-sticker {
+  align-items: flex-start;
+  width: 3rem;
+  height: 2rem;
+}
+.document-print-paper-sticker-preview {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 0.5rem;
+  align-items: center;
+  gap: 0.2rem;
+}
+.document-print-paper-barcode {
+  height: 0.65rem;
+  background: repeating-linear-gradient(
+    90deg,
+    #171515 0,
+    #171515 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+.document-print-paper-qr {
+  width: 0.5rem;
+  height: 0.5rem;
+  background:
+    linear-gradient(90deg, #171515 33%, transparent 33% 66%, #171515 66%),
+    linear-gradient(#171515 33%, #fff 33% 66%, #171515 66%);
+  background-blend-mode: multiply;
+}
 .document-print-copy {
   display: grid;
   min-width: 0;
@@ -537,6 +567,11 @@ a[href] {
   }
   .document-print-paper {
     transform: none;
+  }
+}
+@media print {
+  .document-print-toast {
+    display: none !important;
   }
 }
 .receipt-ready {

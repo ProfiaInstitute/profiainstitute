@@ -43,7 +43,7 @@ Deno.serve(async (request: Request) => {
     .from("user_roles")
     .select("id")
     .eq("user_id", authData.user.id)
-    .eq("role", "super_admin")
+    .in("role", ["super_admin", "system_owner"])
     .maybeSingle();
   if (callerRoleError) {
     console.error("Could not verify staff manager role:", callerRoleError.message);
@@ -78,8 +78,10 @@ Deno.serve(async (request: Request) => {
   }
   if (targetRoles?.some((record) => record.role === "student"))
     return json({ error: "Student accounts cannot be managed from the staff directory." }, 400);
-  if (targetRoles?.some((record) => record.role === "super_admin"))
-    return json({ error: "Super Admin accounts cannot be suspended or deleted here." }, 400);
+  if (
+    targetRoles?.some((record) => record.role === "super_admin" || record.role === "system_owner")
+  )
+    return json({ error: "Privileged accounts cannot be suspended or deleted here." }, 400);
 
   if (action === "delete") {
     const { error: deleteError } = await supabase.auth.admin.deleteUser(body.userId);
