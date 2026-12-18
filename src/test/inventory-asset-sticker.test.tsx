@@ -14,6 +14,10 @@ describe("inventory asset sticker", () => {
       />,
     );
 
+    expect(screen.getByRole("img", { name: "Profia Institute" })).toHaveAttribute(
+      "src",
+      "/images/logo.png",
+    );
     expect(screen.getByText("Serial: COMP-000123")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Barcode PF-COMP-000123" })).toBeInTheDocument();
     expect(screen.getByTitle("QR code for PF-COMP-000123")).toBeInTheDocument();

@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { brandedEmailText, wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
+import { sendTransactionalWhatsApp } from "../_shared/whatsapp.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -86,7 +87,72 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  return json({ claimed: messages?.length ?? 0, sent, failed }, 200);
+  let whatsappSent = 0;
+  let whatsappFailed = 0;
+  let whatsappClaimed = 0;
+  if (Deno.env.get("WHATSAPP_ACCESS_TOKEN") && Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")) {
+    const { data: whatsappMessages, error: whatsappClaimError } = await supabase.rpc(
+      "claim_due_progression_whatsapp_followups",
+      { _limit: 50 },
+    );
+    if (whatsappClaimError) {
+      console.error("Could not claim student WhatsApp follow-ups:", whatsappClaimError.message);
+      return json(
+        {
+          claimed: messages?.length ?? 0,
+          sent,
+          failed,
+          whatsappSent,
+          whatsappFailed: whatsappFailed + 1,
+          error: "Could not claim student WhatsApp follow-ups.",
+        },
+        500,
+      );
+    }
+    whatsappClaimed = whatsappMessages?.length ?? 0;
+    for (const message of whatsappMessages ?? []) {
+      let deliveryError: string | null = null;
+      try {
+        const nextLevelUrl = `${publicSiteUrl.replace(/\/$/, "")}/admission?course=${encodeURIComponent(message.next_course_id)}`;
+        await sendTransactionalWhatsApp({
+          recipient: message.phone,
+          recipientName: message.student_name,
+          title: "Course progression opportunity",
+          summary: `You are eligible to continue into ${message.next_course}.`,
+          actionUrl: nextLevelUrl,
+          idempotencyKey: `${message.id}-whatsapp`,
+        });
+      } catch (error) {
+        deliveryError = error instanceof Error ? error.message : "WhatsApp delivery failed.";
+      }
+
+      const { error: updateError } = await supabase.rpc("complete_progression_whatsapp_followup", {
+        _followup_id: message.id,
+        _sent: deliveryError === null,
+        _error: deliveryError,
+      });
+      if (updateError) {
+        console.error("Could not record WhatsApp follow-up delivery:", updateError.message);
+        whatsappFailed += 1;
+      } else if (deliveryError) {
+        console.error(`WhatsApp follow-up ${message.id} failed:`, deliveryError);
+        whatsappFailed += 1;
+      } else {
+        whatsappSent += 1;
+      }
+    }
+  }
+
+  return json(
+    {
+      claimed: (messages?.length ?? 0) + whatsappClaimed,
+      sent,
+      failed,
+      whatsappSent,
+      whatsappFailed,
+    },
+    200,
+  );
 });
 
 function json(body: Record<string, unknown>, status: number) {

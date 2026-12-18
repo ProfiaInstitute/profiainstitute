@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { useAdminPanelActive } from "@/components/admin/admin-panel-visibility-context";
 import { analyzeCatPerformance } from "@/lib/performance-insights.functions";
 import {
   buildCatPerformanceSnapshot,
@@ -45,6 +46,7 @@ function normalizeCatSearch(value: string) {
 }
 
 export function CatResultsPanel() {
+  const adminPanelActive = useAdminPanelActive();
   const queryClient = useQueryClient();
   const [courseId, setCourseId] = useState("");
   const [levelId, setLevelId] = useState("");
@@ -66,7 +68,7 @@ export function CatResultsPanel() {
       if (coursesResult.error) throw coursesResult.error;
       return { cats: parseAdminCats(catsResult.data), courses: coursesResult.data };
     },
-    refetchInterval: 30_000,
+    refetchInterval: adminPanelActive ? 30_000 : false,
   });
   const levelsQuery = useQuery({
     queryKey: ["admin", "cat-results-levels", courseId],

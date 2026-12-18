@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,12 +40,17 @@ export function extractEmailMfaCode(text: string) {
 
 export function useUser() {
   const [user, setUser] = useState<User | null>(null);
+  const userRef = useRef<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   useEffect(() => {
     let mounted = true;
     let authStateVersion = 0;
     const initialAuthStateVersion = authStateVersion;
+    const updateUser = (nextUser: User | null) => {
+      userRef.current = nextUser;
+      setUser(nextUser);
+    };
     const resolveSession = async (session: Session, version: number) => {
       let activeSession: boolean | null = null;
       let sessionError: Error | null = null;
@@ -58,14 +63,14 @@ export function useUser() {
         setError(
           reason instanceof Error ? reason : new Error("Could not verify this student session."),
         );
-        setUser(null);
+        updateUser(null);
         setLoading(false);
         return;
       }
       if (!mounted || version !== authStateVersion) return;
       if (sessionError) {
         setError(sessionError);
-        setUser(null);
+        updateUser(null);
         setLoading(false);
         return;
       }
@@ -80,12 +85,12 @@ export function useUser() {
           .catch((reason: unknown) => {
             console.error("Could not end the replaced student session:", reason);
           });
-        setUser(null);
+        updateUser(null);
         setError(null);
         setLoading(false);
         return;
       }
-      setUser(session.user);
+      updateUser(session.user);
       setError(null);
       setLoading(false);
     };
@@ -95,18 +100,21 @@ export function useUser() {
       authStateVersion += 1;
       setError(null);
       if (event === "SIGNED_OUT" || !session) {
-        setUser(null);
+        updateUser(null);
         setLoading(false);
         return;
       }
       if (event === "SIGNED_IN") {
-        setUser(null);
-        setLoading(true);
+        const sameUser = userRef.current?.id === session.user.id;
+        if (!sameUser) {
+          updateUser(null);
+          setLoading(true);
+        }
         const version = authStateVersion;
         window.setTimeout(() => void resolveSession(session, version), 0);
         return;
       }
-      setUser(session.user);
+      updateUser(session.user);
       setLoading(false);
     });
 
@@ -117,12 +125,12 @@ export function useUser() {
         if (authStateVersion !== initialAuthStateVersion) return;
         if (sessionError) {
           setError(sessionError);
-          setUser(null);
+          updateUser(null);
           setLoading(false);
           return;
         }
         if (!sessionData.session) {
-          setUser(null);
+          updateUser(null);
           setError(null);
           setLoading(false);
           return;
@@ -134,7 +142,7 @@ export function useUser() {
         if (authStateVersion !== initialAuthStateVersion) return;
         if (userError) {
           setError(userError);
-          setUser(null);
+          updateUser(null);
           return;
         }
         await resolveSession(
@@ -148,7 +156,7 @@ export function useUser() {
         setError(
           reason instanceof Error ? reason : new Error("Could not read the sign-in session."),
         );
-        setUser(null);
+        updateUser(null);
       })
       .finally(() => {
         if (mounted) setLoading(false);

@@ -1,0 +1,21 @@
+{
+  "name": "profia_transactional_notification",
+  "language": "en",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hello {{1}}, Profia Institute update: {{2}}. {{3}} Sign in to your portal for details: {{4}}.",
+      "example": {
+        "body_text": [
+          [
+            "Jane Student",
+            "Fee balance reminder",
+            "Please sign in to review your fee balance and payment details.",
+            "https://www.profiainstitute.com/student"
+          ]
+        ]
+      }
+    }
+  ]
+}

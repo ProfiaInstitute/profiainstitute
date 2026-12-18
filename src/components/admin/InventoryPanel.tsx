@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { zipSync } from "fflate";
+import { jsPDF } from "jspdf";
 import {
   Archive,
   Box,
@@ -22,9 +24,12 @@ import { Code39, InventoryAssetSticker } from "@/components/admin/InventoryAsset
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 import {
-  buildInventoryStickerArchive,
+  addPngResolutionMetadata,
   buildInventoryStickerSvg,
+  INVENTORY_STICKER_HEIGHT_MM,
+  INVENTORY_STICKER_WIDTH_MM,
   inventoryStickerFileName,
+  type InventoryStickerItem,
 } from "@/lib/inventory-sticker";
 import { summarizeInventory } from "@/lib/inventory-summary";
 import { printWithAnimation } from "@/lib/print-document";
@@ -154,6 +159,76 @@ function triggerDownload(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
+async function loadStickerLogo() {
+  const response = await fetch("/images/logo.png");
+  if (!response.ok) throw new Error("The school logo could not be loaded.");
+  const logo = await response.blob();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("The school logo could not be prepared for export."));
+    };
+    reader.onerror = () => reject(new Error("The school logo could not be prepared for export."));
+    reader.readAsDataURL(logo);
+  });
+}
+
+async function renderStickerPng(item: InventoryStickerItem, logoDataUrl: string) {
+  const svgBlob = new Blob([buildInventoryStickerSvg(item, logoDataUrl)], {
+    type: "image/svg+xml;charset=utf-8",
+  });
+  const svgUrl = URL.createObjectURL(svgBlob);
+
+  try {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("The sticker image could not be rendered."));
+      image.src = svgUrl;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 944;
+    canvas.height = 590;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Your browser could not prepare the sticker image.");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    const png = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("The sticker PNG could not be created."));
+        },
+        "image/png",
+      );
+    });
+    canvas.width = 0;
+    canvas.height = 0;
+    return new Blob(
+      [addPngResolutionMetadata(new Uint8Array(await png.arrayBuffer()), 300)],
+      { type: "image/png" },
+    );
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
+}
+
+function blobToDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("The sticker image could not be prepared for PDF."));
+    };
+    reader.onerror = () => reject(new Error("The sticker image could not be prepared for PDF."));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export function InventoryPanel() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -169,7 +244,7 @@ export function InventoryPanel() {
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [handoffForm, setHandoffForm] = useState<HandoffForm>(emptyHandoffForm);
   const [stickerItem, setStickerItem] = useState<InventoryItem | null>(null);
-  const [downloadingStickers, setDownloadingStickers] = useState(false);
+  const [downloadingStickers, setDownloadingStickers] = useState<"pdf" | "png" | null>(null);
 
   useEffect(() => {
     const clearSticker = () => setStickerItem(null);
@@ -475,12 +550,28 @@ export function InventoryPanel() {
     printWithAnimation(`${item.name} sticker`, () => window.print());
   }
 
-  function downloadSticker(item: InventoryItem) {
+  async function downloadSticker(item: InventoryItem, format: "pdf" | "png") {
     try {
-      const blob = new Blob([buildInventoryStickerSvg(item)], {
-        type: "image/svg+xml;charset=utf-8",
-      });
-      triggerDownload(blob, inventoryStickerFileName(item));
+      const logoDataUrl = await loadStickerLogo();
+      const png = await renderStickerPng(item, logoDataUrl);
+      if (format === "png") {
+        triggerDownload(png, inventoryStickerFileName(item, "png"));
+      } else {
+        const document = new jsPDF({
+          orientation: "landscape",
+          unit: "mm",
+          format: [INVENTORY_STICKER_WIDTH_MM, INVENTORY_STICKER_HEIGHT_MM],
+        });
+        document.addImage(
+          await blobToDataUrl(png),
+          "PNG",
+          0,
+          0,
+          INVENTORY_STICKER_WIDTH_MM,
+          INVENTORY_STICKER_HEIGHT_MM,
+        );
+        triggerDownload(document.output("blob"), inventoryStickerFileName(item, "pdf"));
+      }
     } catch (error) {
       toast.error("Could not download sticker", {
         description: error instanceof Error ? error.message : "The sticker could not be created.",
@@ -488,27 +579,64 @@ export function InventoryPanel() {
     }
   }
 
-  async function downloadAllStickers() {
+  async function downloadAllStickers(format: "pdf" | "png") {
     if (items.length === 0) return;
-    setDownloadingStickers(true);
+    setDownloadingStickers(format);
     try {
-      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-      const archive = buildInventoryStickerArchive(items);
-      const blob = new Blob([new Uint8Array(archive)], { type: "application/zip" });
-      triggerDownload(
-        blob,
-        `profiainstitute-inventory-stickers-${new Date().toISOString().slice(0, 10)}.zip`,
-      );
+      const logoDataUrl = await loadStickerLogo();
+      if (format === "pdf") {
+        const document = new jsPDF({
+          orientation: "landscape",
+          unit: "mm",
+          format: [INVENTORY_STICKER_WIDTH_MM, INVENTORY_STICKER_HEIGHT_MM],
+        });
+        document.setProperties({ title: "Profia Institute inventory stickers" });
+        for (const [index, item] of items.entries()) {
+          if (index > 0) {
+            document.addPage(
+              [INVENTORY_STICKER_WIDTH_MM, INVENTORY_STICKER_HEIGHT_MM],
+              "landscape",
+            );
+          }
+          const png = await renderStickerPng(item, logoDataUrl);
+          document.addImage(
+            await blobToDataUrl(png),
+            "PNG",
+            0,
+            0,
+            INVENTORY_STICKER_WIDTH_MM,
+            INVENTORY_STICKER_HEIGHT_MM,
+          );
+        }
+        triggerDownload(
+          document.output("blob"),
+          `profiainstitute-inventory-stickers-${new Date().toISOString().slice(0, 10)}.pdf`,
+        );
+      } else {
+        const files: Record<string, Uint8Array> = {};
+        for (const item of items) {
+          const png = await renderStickerPng(item, logoDataUrl);
+          files[inventoryStickerFileName(item, "png")] = new Uint8Array(await png.arrayBuffer());
+        }
+        const archive = zipSync(files, { level: 6 });
+        triggerDownload(
+          new Blob([archive], { type: "application/zip" }),
+          `profiainstitute-inventory-stickers-${new Date().toISOString().slice(0, 10)}.zip`,
+        );
+      }
       toast.success(`${items.length} stickers downloaded`, {
-        description: "The ZIP contains a print-ready SVG for each inventory item.",
+        description:
+          format === "pdf"
+            ? "The PDF contains one print-sized 8 × 5 cm sticker per page."
+            : "The ZIP contains a 300 dpi PNG for each inventory item.",
       });
     } catch (error) {
       toast.error("Could not download all stickers", {
         description:
-          error instanceof Error ? error.message : "The sticker archive could not be created.",
+          error instanceof Error ? error.message : "The sticker export could not be created.",
       });
     } finally {
-      setDownloadingStickers(false);
+      setDownloadingStickers(null);
     }
   }
 
@@ -531,13 +659,14 @@ export function InventoryPanel() {
             position: absolute;
             inset: 0;
             box-sizing: border-box;
-            width: 2.5in;
-            height: 1.25in;
+            width: 80mm;
+            height: 50mm;
             align-items: center;
-            gap: 0.08in;
+            gap: 2mm;
             overflow: hidden;
-            padding: 0.08in;
-            border: 1px solid #222;
+            padding: 2mm;
+            border: 1mm solid #680915;
+            border-radius: 2mm;
             background: white;
             color: black;
           }
@@ -1056,19 +1185,32 @@ export function InventoryPanel() {
               >
                 Print visible register
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="inventory-no-print"
-                disabled={items.length === 0 || downloadingStickers}
-                loading={downloadingStickers}
-                onClick={() => void downloadAllStickers()}
-              >
-                <Download className="h-4 w-4" />
-                {downloadingStickers
-                  ? "Preparing stickers…"
-                  : `Download all stickers (${items.length})`}
-              </Button>
+              <div className="flex flex-wrap gap-2 inventory-no-print">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={items.length === 0 || downloadingStickers !== null}
+                  loading={downloadingStickers === "pdf"}
+                  onClick={() => void downloadAllStickers("pdf")}
+                >
+                  <Download className="h-4 w-4" />
+                  {downloadingStickers === "pdf"
+                    ? "Preparing PDF…"
+                    : `All stickers PDF (${items.length})`}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={items.length === 0 || downloadingStickers !== null}
+                  loading={downloadingStickers === "png"}
+                  onClick={() => void downloadAllStickers("png")}
+                >
+                  <Archive className="h-4 w-4" />
+                  {downloadingStickers === "png"
+                    ? "Preparing PNGs…"
+                    : `All stickers PNG ZIP (${items.length})`}
+                </Button>
+              </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-3 inventory-no-print">
               <label className="relative sm:col-span-1">
@@ -1196,14 +1338,26 @@ export function InventoryPanel() {
                               >
                                 <Printer className="h-4 w-4" /> Print sticker
                               </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => downloadSticker(item)}
-                              >
-                                <Download className="h-4 w-4" /> Download sticker
-                              </Button>
+                              <div className="grid grid-cols-2 gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  aria-label={`Download ${item.name} sticker as PDF`}
+                                  onClick={() => void downloadSticker(item, "pdf")}
+                                >
+                                  <Download className="h-4 w-4" /> PDF
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  aria-label={`Download ${item.name} sticker as PNG`}
+                                  onClick={() => void downloadSticker(item, "png")}
+                                >
+                                  <Download className="h-4 w-4" /> PNG
+                                </Button>
+                              </div>
                               {item.status === "in_storage" && (
                                 <Button
                                   type="button"

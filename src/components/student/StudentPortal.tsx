@@ -3886,6 +3886,22 @@ function ProfileSection({
     );
     refresh();
   }
+  async function updateWhatsappNotificationsConsent(enabled: boolean) {
+    setWhatsappConsentBusy(true);
+    const { error } = await supabase.rpc("update_my_whatsapp_notifications_consent", {
+      _enabled: enabled,
+      _phone: student.phone ?? "",
+    });
+    setWhatsappConsentBusy(false);
+    if (error) {
+      toast.error("Could not update WhatsApp preferences", { description: error.message });
+      return;
+    }
+    toast.success(
+      enabled ? "WhatsApp system notifications enabled" : "WhatsApp system notifications stopped",
+    );
+    refresh();
+  }
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
       <form onSubmit={save} className="space-y-4 rounded-xl border bg-card p-5 shadow-card">
@@ -3968,6 +3984,29 @@ function ProfileSection({
             Add a mobile number in your contact details before enabling WhatsApp updates.
           </p>
         )}
+      </section>
+      <section className="h-fit rounded-xl border bg-card p-5 shadow-card">
+        <h2 className="font-semibold text-brand">WhatsApp system notifications</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Optionally receive transactional reminders such as fee balance and course progression
+          notices by WhatsApp. Email notifications are unchanged; learning updates use the separate
+          preference above.
+        </p>
+        <label className="mt-4 flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={student.whatsapp_notifications_opt_in}
+            disabled={
+              whatsappConsentBusy || (!student.phone && !student.whatsapp_notifications_opt_in)
+            }
+            onChange={(event) => void updateWhatsappNotificationsConsent(event.target.checked)}
+          />
+          <span>
+            I agree to receive optional WhatsApp system notifications at{" "}
+            {student.phone || "the phone number in my profile"}.
+          </span>
+        </label>
       </section>
       <section className="h-fit rounded-xl border bg-card p-5 shadow-card">
         <h2 className="font-semibold text-brand">Student record</h2>

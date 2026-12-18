@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useUser } from "@/lib/auth";
+import { useAdminPanelActive } from "@/components/admin/admin-panel-visibility-context";
 
 type RuleDraft = {
   name: string;
@@ -475,10 +476,11 @@ export function StudentProgressionPanel() {
 }
 
 function StudentLevelApplicationsReview() {
+  const adminPanelActive = useAdminPanelActive();
   const queryClient = useQueryClient();
   const applicationsQuery = useQuery({
     queryKey: ["admin", "student-level-applications"],
-    refetchInterval: 30_000,
+    refetchInterval: adminPanelActive ? 30_000 : false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("student_level_applications")

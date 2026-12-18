@@ -1,9 +1,16 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sendTransactionalWhatsApp } from "../_shared/whatsapp.ts";
 
 const institutionUrl = "https://www.profiainstitute.com";
 const institutionLogoUrl = `${institutionUrl}/images/logo.png`;
 
-type AlertRecipient = { email: string; name: string };
+type AlertRecipient = {
+  user_id: string;
+  email: string;
+  name: string;
+  phone: string | null;
+  whatsapp_notifications_opt_in: boolean;
+};
 type HealthSnapshot = {
   overall_status: "attention" | "critical";
   overall_summary: string;
@@ -155,13 +162,22 @@ function parseRecipients(value: unknown): AlertRecipient[] {
   return value.map((item) => {
     if (
       !isRecord(item) ||
+      typeof item["user_id"] !== "string" ||
       typeof item["email"] !== "string" ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item["email"]) ||
-      typeof item["name"] !== "string"
+      typeof item["name"] !== "string" ||
+      !(item["phone"] === null || typeof item["phone"] === "string") ||
+      typeof item["whatsapp_notifications_opt_in"] !== "boolean"
     ) {
       throw new Error("The health alert recipient list contains an invalid entry.");
     }
-    return { email: item["email"], name: item["name"] };
+    return {
+      user_id: item["user_id"],
+      email: item["email"],
+      name: item["name"],
+      phone: item["phone"],
+      whatsapp_notifications_opt_in: item["whatsapp_notifications_opt_in"],
+    };
   });
 }
 
@@ -223,6 +239,17 @@ async function sendAlert({
     throw new Error(
       `Email provider returned ${response.status}: ${(await response.text()).slice(0, 500)}`,
     );
+  }
+  if (recipient.whatsapp_notifications_opt_in) {
+    await sendTransactionalWhatsApp({
+      recipient: recipient.phone ?? "",
+      recipientName: recipient.name,
+      title: `System health ${event.health_status} alert`,
+      summary:
+        "A system-health issue needs your attention. Sign in to the admin workspace for details.",
+      actionUrl: adminUrl,
+      idempotencyKey: `${event.id}-${recipient.user_id}-whatsapp`,
+    });
   }
 }
 

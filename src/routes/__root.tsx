@@ -26,6 +26,7 @@ import { FACILITY_LOCATION } from "@/lib/site";
 import { useScrollReveal } from "@/lib/motion";
 import { DownloadPrintAnimation } from "@/components/site/DownloadPrintAnimation";
 import { signOutWithAudit } from "@/lib/auth";
+import { resetSameUserAccessQueries } from "@/lib/auth-session";
 import { clearSessionActivity, watchSessionInactivity } from "@/lib/session-security";
 import { toast } from "sonner";
 import { StaffMfaGate } from "@/components/auth/StaffMfaGate";
@@ -260,6 +261,7 @@ function RootComponent() {
     let updatingPresence = false;
     let inactivityCleanup: (() => void) | undefined;
     let inactivityUserId: string | null = null;
+    let knownAuthUserId: string | null | undefined;
     const stopPresence = () => {
       if (heartbeat !== undefined) clearInterval(heartbeat);
       heartbeat = undefined;
@@ -308,9 +310,27 @@ function RootComponent() {
     };
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const previousUserId = knownAuthUserId;
+      const nextUserId = session?.user.id ?? null;
+      if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        knownAuthUserId = nextUserId;
+      }
       syncSessionInactivity(session?.user.id);
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT") queryClient.clear();
+      const sameUserSignIn =
+        event === "SIGNED_IN" &&
+        nextUserId !== null &&
+        previousUserId !== undefined &&
+        previousUserId === nextUserId;
+      if (event === "SIGNED_OUT" || (event === "SIGNED_IN" && !sameUserSignIn)) {
+        queryClient.clear();
+      }
+      if (sameUserSignIn) {
+        void resetSameUserAccessQueries(queryClient, nextUserId).catch((error: unknown) => {
+          console.error("Could not refresh permissions for the active account:", error);
+        });
+        return;
+      }
       router.invalidate();
       if (event === "USER_UPDATED") void queryClient.invalidateQueries();
       if (event === "SIGNED_IN") {

@@ -171,7 +171,7 @@ function Home() {
             </div>
           </div>
 
-          <aside className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-white/35 bg-brand-deep/65 text-white shadow-[0_24px_80px_-28px_rgba(0,0,0,0.55)] backdrop-blur-xl backdrop-saturate-150 lg:ml-auto">
+          <aside className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-white/35 bg-brand-deep/30 text-white shadow-[0_16px_48px_-24px_rgba(0,0,0,0.35)] backdrop-blur-sm backdrop-saturate-125 lg:ml-auto">
             <div className="h-px bg-gradient-to-r from-transparent via-white/80 to-transparent" />
             <div className="p-6 sm:p-8">
               <div className="flex items-center gap-3">

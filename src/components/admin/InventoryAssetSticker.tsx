@@ -27,23 +27,32 @@ export function Code39({ value }: { value: string }) {
 export function InventoryAssetSticker({ item }: { item: StickerItem }) {
   return (
     <div className="inventory-sticker-area hidden" aria-label="Computer asset sticker">
-      <div className="min-w-0 flex-1 text-black">
-        <p className="text-[7px] font-bold uppercase tracking-wider">Profia Institute</p>
-        <p className="truncate text-[9px] font-semibold">{item.name}</p>
-        <div className="mt-1 w-full max-w-48">
-          <Code39 value={item.barcode_value} />
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-black">
+        <img
+          src="/images/logo.png"
+          alt="Profia Institute"
+          className="h-7 w-auto max-w-8 shrink-0 object-contain"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-[7px] font-bold uppercase tracking-wider text-[#680915]">
+            Profia Institute
+          </p>
+          <p className="truncate text-[9px] font-semibold">{item.name}</p>
+          <div className="mt-1 w-full max-w-48">
+            <Code39 value={item.barcode_value} />
+          </div>
+          <p className="mt-0.5 truncate font-mono text-[8px] font-bold">
+            Serial: {item.serial_number}
+          </p>
+          <p className="truncate font-mono text-[6px]">{item.barcode_value}</p>
         </div>
-        <p className="mt-0.5 truncate font-mono text-[8px] font-bold">
-          Serial: {item.serial_number}
-        </p>
-        <p className="truncate font-mono text-[6px]">{item.barcode_value}</p>
       </div>
       <QRCodeSVG
         value={item.barcode_value}
         size={76}
         level="M"
         title={`QR code for ${item.barcode_value}`}
-        className="shrink-0"
+        className="h-[18mm] w-[18mm] shrink-0"
       />
     </div>
   );

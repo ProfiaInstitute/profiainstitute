@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkStaffMfa } from "../_shared/staff-mfa.ts";
 import { brandedEmailText, wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
+import { sendTransactionalWhatsApp } from "../_shared/whatsapp.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,6 +21,8 @@ type Student = {
   middle_name: string | null;
   last_name: string;
   email: string;
+  phone: string | null;
+  whatsapp_notifications_opt_in: boolean;
 };
 
 Deno.serve(async (request: Request) => {
@@ -30,6 +33,7 @@ Deno.serve(async (request: Request) => {
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const apiKey = Deno.env.get("RESEND_API_KEY");
   const sender = Deno.env.get("SCHOOL_EMAIL_FROM");
+  const publicSiteUrl = Deno.env.get("PUBLIC_SITE_URL");
   if (!supabaseUrl || !serviceRoleKey || !apiKey || !sender) {
     console.error("Fee reminders require Supabase service credentials and Resend configuration.");
     return json(
@@ -110,12 +114,16 @@ Deno.serve(async (request: Request) => {
   let sent = 0;
   let failed = 0;
   let skipped = 0;
+  let whatsappSent = 0;
+  let whatsappFailed = 0;
   const errors: string[] = [];
 
   for (const studentId of studentIds as string[]) {
     const { data: student, error: studentError } = await supabase
       .from("students")
-      .select("id,student_number,first_name,middle_name,last_name,email")
+      .select(
+        "id,student_number,first_name,middle_name,last_name,email,phone,whatsapp_notifications_opt_in",
+      )
       .eq("id", studentId)
       .maybeSingle();
     if (studentError || !student) {
@@ -256,9 +264,37 @@ Deno.serve(async (request: Request) => {
       if (auditUpdateError)
         console.error("Could not record email failure:", auditUpdateError.message);
     }
+
+    if (student.whatsapp_notifications_opt_in) {
+      try {
+        if (!publicSiteUrl) {
+          throw new Error("WhatsApp fee reminders require PUBLIC_SITE_URL.");
+        }
+        await sendTransactionalWhatsApp({
+          recipient: student.phone ?? "",
+          recipientName: studentName,
+          title: "Fee balance reminder",
+          summary: "Please sign in to review your fee balance and payment details.",
+          actionUrl: new URL("/student/fees", publicSiteUrl).toString(),
+          idempotencyKey: `${auditEntry.id}-whatsapp`,
+        });
+        whatsappSent += 1;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "WhatsApp delivery failed.";
+        whatsappFailed += 1;
+        errors.push(`${student.student_number}: WhatsApp delivery failed.`);
+        console.error(
+          `Fee reminder WhatsApp delivery failed for ${student.student_number}:`,
+          reason,
+        );
+      }
+    }
   }
 
-  return json({ sent, failed, skipped, errors: errors.slice(0, 10) }, 200);
+  return json(
+    { sent, failed, skipped, whatsappSent, whatsappFailed, errors: errors.slice(0, 10) },
+    200,
+  );
 });
 
 function renderTemplate(template: string, values: Record<string, string>) {

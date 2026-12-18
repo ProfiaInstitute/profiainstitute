@@ -1910,6 +1910,9 @@ export type Database = {
           id: string;
           phone: string | null;
           updated_at: string;
+          whatsapp_notifications_opt_in: boolean;
+          whatsapp_notifications_opt_in_at: string | null;
+          whatsapp_notifications_opt_out_at: string | null;
         };
         Insert: {
           avatar_url?: string | null;
@@ -1919,6 +1922,9 @@ export type Database = {
           id: string;
           phone?: string | null;
           updated_at?: string;
+          whatsapp_notifications_opt_in?: boolean;
+          whatsapp_notifications_opt_in_at?: string | null;
+          whatsapp_notifications_opt_out_at?: string | null;
         };
         Update: {
           avatar_url?: string | null;
@@ -1928,6 +1934,9 @@ export type Database = {
           id?: string;
           phone?: string | null;
           updated_at?: string;
+          whatsapp_notifications_opt_in?: boolean;
+          whatsapp_notifications_opt_in_at?: string | null;
+          whatsapp_notifications_opt_out_at?: string | null;
         };
         Relationships: [];
       };
@@ -2153,6 +2162,11 @@ export type Database = {
           status: string;
           student_id: string;
           updated_at: string;
+          whatsapp_attempts: number;
+          whatsapp_last_error: string | null;
+          whatsapp_next_attempt_at: string;
+          whatsapp_sent_at: string | null;
+          whatsapp_status: string;
         };
         Insert: {
           attempts?: number;
@@ -2166,6 +2180,11 @@ export type Database = {
           status?: string;
           student_id: string;
           updated_at?: string;
+          whatsapp_attempts?: number;
+          whatsapp_last_error?: string | null;
+          whatsapp_next_attempt_at?: string;
+          whatsapp_sent_at?: string | null;
+          whatsapp_status?: string;
         };
         Update: {
           attempts?: number;
@@ -2179,6 +2198,11 @@ export type Database = {
           status?: string;
           student_id?: string;
           updated_at?: string;
+          whatsapp_attempts?: number;
+          whatsapp_last_error?: string | null;
+          whatsapp_next_attempt_at?: string;
+          whatsapp_sent_at?: string | null;
+          whatsapp_status?: string;
         };
         Relationships: [];
       };
@@ -2595,6 +2619,9 @@ export type Database = {
           whatsapp_learning_opt_in: boolean;
           whatsapp_learning_opt_in_at: string | null;
           whatsapp_learning_opt_out_at: string | null;
+          whatsapp_notifications_opt_in: boolean;
+          whatsapp_notifications_opt_in_at: string | null;
+          whatsapp_notifications_opt_out_at: string | null;
         };
         Insert: {
           address?: string | null;
@@ -2625,6 +2652,9 @@ export type Database = {
           whatsapp_learning_opt_in?: boolean;
           whatsapp_learning_opt_in_at?: string | null;
           whatsapp_learning_opt_out_at?: string | null;
+          whatsapp_notifications_opt_in?: boolean;
+          whatsapp_notifications_opt_in_at?: string | null;
+          whatsapp_notifications_opt_out_at?: string | null;
         };
         Update: {
           address?: string | null;
@@ -2655,6 +2685,9 @@ export type Database = {
           whatsapp_learning_opt_in?: boolean;
           whatsapp_learning_opt_in_at?: string | null;
           whatsapp_learning_opt_out_at?: string | null;
+          whatsapp_notifications_opt_in?: boolean;
+          whatsapp_notifications_opt_in_at?: string | null;
+          whatsapp_notifications_opt_out_at?: string | null;
         };
         Relationships: [
           {
@@ -3782,6 +3815,24 @@ export type Database = {
       };
       update_my_learning_whatsapp_consent: {
         Args: { _enabled: boolean };
+        Returns: undefined;
+      };
+      update_my_whatsapp_notifications_consent: {
+        Args: { _enabled: boolean; _phone?: string | null };
+        Returns: undefined;
+      };
+      claim_due_progression_whatsapp_followups: {
+        Args: { _limit?: number };
+        Returns: {
+          id: string;
+          next_course: string;
+          next_course_id: string;
+          phone: string;
+          student_name: string;
+        }[];
+      };
+      complete_progression_whatsapp_followup: {
+        Args: { _error?: string | null; _followup_id: string; _sent: boolean };
         Returns: undefined;
       };
       review_inventory_requisition: {

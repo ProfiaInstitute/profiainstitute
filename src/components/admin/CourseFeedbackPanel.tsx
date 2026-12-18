@@ -4,13 +4,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { useAdminPanelActive } from "@/components/admin/admin-panel-visibility-context";
 
 export function CourseFeedbackPanel() {
+  const adminPanelActive = useAdminPanelActive();
   const queryClient = useQueryClient();
   const [replies, setReplies] = useState<Record<string, string>>({});
   const feedbackQuery = useQuery({
     queryKey: ["admin", "student-course-feedback"],
-    refetchInterval: 30_000,
+    refetchInterval: adminPanelActive ? 30_000 : false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("student_course_feedback")

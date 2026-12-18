@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useRoles, useUser } from "@/lib/auth";
 import type { Database, Tables } from "@/integrations/supabase/types";
+import { useAdminPanelActive } from "@/components/admin/admin-panel-visibility-context";
 
 type EvaluationPeriod = Tables<"facilitator_evaluation_periods">;
 type AcademicYear = Pick<Tables<"academic_years">, "id" | "is_current" | "name">;
@@ -106,6 +107,7 @@ async function fetchEvaluationData(canManageAccess: boolean) {
 }
 
 export function FacilitatorEvaluationPanel() {
+  const adminPanelActive = useAdminPanelActive();
   const { user } = useUser();
   const rolesQuery = useRoles(user?.id);
   const isSuperAdmin = rolesQuery.data?.includes("super_admin") ?? false;
@@ -117,7 +119,9 @@ export function FacilitatorEvaluationPanel() {
   const [busyViewerId, setBusyViewerId] = useState<string | null>(null);
   const dataQuery = useQuery({
     queryKey: ["admin", "facilitator-evaluations", user?.id, isSuperAdmin],
-    enabled: Boolean(user?.id && !rolesQuery.isLoading),
+    enabled: Boolean(
+      user?.id && !rolesQuery.isLoading && !rolesQuery.isFetching && adminPanelActive,
+    ),
     queryFn: () => fetchEvaluationData(isSuperAdmin),
   });
 

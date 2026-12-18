@@ -6,15 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useUser } from "@/lib/auth";
+import { useAdminPanelActive } from "@/components/admin/admin-panel-visibility-context";
 
 export function PortalInboxPanel() {
+  const adminPanelActive = useAdminPanelActive();
   const { user } = useUser();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState("");
   const [draft, setDraft] = useState("");
   const conversationsQuery = useQuery({
     queryKey: ["admin", "portal-inbox"],
-    refetchInterval: 10_000,
+    refetchInterval: adminPanelActive ? 10_000 : false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("portal_conversations")
@@ -42,7 +44,7 @@ export function PortalInboxPanel() {
   const messagesQuery = useQuery({
     queryKey: ["admin", "portal-messages", selectedId],
     enabled: Boolean(selectedId),
-    refetchInterval: 5_000,
+    refetchInterval: adminPanelActive ? 5_000 : false,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("portal_messages")

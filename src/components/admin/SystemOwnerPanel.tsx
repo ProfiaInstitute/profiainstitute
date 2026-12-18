@@ -17,6 +17,7 @@ import {
   type SystemHealthReport,
 } from "@/lib/system-health-report";
 import type { Json } from "@/integrations/supabase/types";
+import { useAdminPanelActive } from "@/components/admin/admin-panel-visibility-context";
 
 type OwnerSupportSession = {
   id: string;
@@ -180,6 +181,7 @@ export function SystemOwnerPanel({
   isAuditor: boolean;
   onNavigate: (section: "users" | "audit" | "online-users" | "assignments") => void;
 }) {
+  const adminPanelActive = useAdminPanelActive();
   const queryClient = useQueryClient();
   const [snapshot, setSnapshot] = useState<Json | null>(null);
   const [exportReason, setExportReason] = useState("");
@@ -207,7 +209,7 @@ export function SystemOwnerPanel({
       if (error) throw error;
       return parseSupportSessions(data);
     },
-    refetchInterval: 10_000,
+    refetchInterval: adminPanelActive ? 10_000 : false,
   });
   const snapshotMutation = useMutation({
     mutationFn: async (sessionId: string) => {

@@ -51,6 +51,8 @@ import {
   type LearningMaterialTarget,
 } from "@/components/academics/LearningMaterialTargetFields";
 import { AdmissionLetterDownload } from "@/components/academics/AdmissionLetterDownload";
+import { AdminPanelVisibilityProvider } from "@/components/admin/AdminPanelVisibility";
+import { useAdminPanelActive } from "@/components/admin/admin-panel-visibility-context";
 import { EmailFileShareDialog } from "@/components/admin/EmailFileShareDialog";
 import { ProfilePhotoAvatar } from "@/components/profile/ProfilePhotoAvatar";
 import { ManagementPanel } from "@/components/admin/ManagementPanel";
@@ -389,13 +391,52 @@ export function StaffDashboard() {
       if (!signedInUserId) throw new Error("A signed-in staff account is required.");
       const { data, error } = await supabase
         .from("profiles")
-        .select("full_name")
+        .select("full_name,phone,whatsapp_notifications_opt_in")
         .eq("id", signedInUserId)
         .maybeSingle();
       if (error) throw error;
-      return data?.full_name?.trim() || null;
+      return {
+        fullName: data?.full_name?.trim() || null,
+        phone: data?.phone ?? null,
+        whatsappNotificationsOptIn: data?.whatsapp_notifications_opt_in ?? false,
+      };
     },
   });
+  const [whatsappConsentBusy, setWhatsappConsentBusy] = useState(false);
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+  useEffect(() => {
+    setWhatsappPhone(staffProfileQuery.data?.phone ?? "");
+  }, [staffProfileQuery.data?.phone]);
+  async function updateWhatsappNotificationsConsent(enabled: boolean) {
+    setWhatsappConsentBusy(true);
+    const { error } = await supabase.rpc("update_my_whatsapp_notifications_consent", {
+      _enabled: enabled,
+      _phone: whatsappPhone,
+    });
+    setWhatsappConsentBusy(false);
+    if (error) {
+      toast.error("Could not update WhatsApp preferences", { description: error.message });
+      return;
+    }
+    toast.success(
+      enabled ? "WhatsApp system notifications enabled" : "WhatsApp system notifications stopped",
+    );
+    await staffProfileQuery.refetch();
+  }
+  async function saveWhatsappPhone() {
+    setWhatsappConsentBusy(true);
+    const { error } = await supabase.rpc("update_my_whatsapp_notifications_consent", {
+      _enabled: staffProfileQuery.data?.whatsappNotificationsOptIn ?? false,
+      _phone: whatsappPhone,
+    });
+    setWhatsappConsentBusy(false);
+    if (error) {
+      toast.error("Could not save your WhatsApp number", { description: error.message });
+      return;
+    }
+    toast.success("WhatsApp number saved");
+    await staffProfileQuery.refetch();
+  }
   const rolesQuery = useRoles(user?.id);
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
   const facilitatorEvaluationAccessQuery = useQuery({
@@ -407,14 +448,30 @@ export function StaffDashboard() {
       return data;
     },
   });
-  const visibleNav = navItems.filter(
-    (item) =>
-      (item.id === "system-owner"
-        ? roles.some((role) => item.roles.includes(role))
-        : item.roles.some((role) => can(roles, [role]))) ||
-      (item.id === "facilitator-evaluations" && facilitatorEvaluationAccessQuery.data === true),
+  const visibleNav = useMemo(
+    () =>
+      navItems.filter(
+        (item) =>
+          (item.id === "system-owner"
+            ? roles.some((role) => item.roles.includes(role))
+            : item.roles.some((role) => can(roles, [role]))) ||
+          (item.id === "facilitator-evaluations" && facilitatorEvaluationAccessQuery.data === true),
+      ),
+    [roles, facilitatorEvaluationAccessQuery.data],
   );
   const [section, setSection] = useState<DashboardSection>("dashboard");
+  const [visitedSections, setVisitedSections] = useState<DashboardSection[]>([]);
+  const dashboardPreferenceKey = user ? `profia:admin-section:v1:${user.id}` : null;
+  const activeSection = visibleNav.some((item) => item.id === section)
+    ? section
+    : (visibleNav.find((item) => item.id === "audit")?.id ?? visibleNav[0]?.id ?? "dashboard");
+  const navigateToSection = (nextSection: DashboardSection) => {
+    if (!visibleNav.some((item) => item.id === nextSection)) return;
+    setVisitedSections((current) =>
+      current.includes(nextSection) ? current : [...current, nextSection],
+    );
+    setSection(nextSection);
+  };
   useEffect(() => {
     if (
       rolesQuery.isSuccess &&
@@ -423,15 +480,61 @@ export function StaffDashboard() {
       section === "dashboard"
     ) {
       setSection("audit");
+      setVisitedSections((current) =>
+        current.includes("audit") ? current : [...current, "audit"],
+      );
     }
   }, [roles, rolesQuery.isSuccess, section]);
+  useEffect(() => {
+    if (
+      !dashboardPreferenceKey ||
+      !rolesQuery.isSuccess ||
+      facilitatorEvaluationAccessQuery.isLoading ||
+      restoredPreferenceKeyRef.current === dashboardPreferenceKey
+    ) {
+      return;
+    }
+    restoredPreferenceKeyRef.current = dashboardPreferenceKey;
+    try {
+      const savedSection = visibleNav.find(
+        (item) => item.id === window.sessionStorage.getItem(dashboardPreferenceKey),
+      )?.id;
+      if (!savedSection) return;
+      setSection(savedSection);
+      setVisitedSections((current) =>
+        current.includes(savedSection) ? current : [...current, savedSection],
+      );
+    } catch (error) {
+      console.error("Could not restore the admin workspace section:", error);
+    }
+  }, [
+    dashboardPreferenceKey,
+    facilitatorEvaluationAccessQuery.isLoading,
+    rolesQuery.isSuccess,
+    visibleNav,
+  ]);
+  useEffect(() => {
+    if (
+      !dashboardPreferenceKey ||
+      restoredPreferenceKeyRef.current !== dashboardPreferenceKey ||
+      !visibleNav.some((item) => item.id === section)
+    ) {
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(dashboardPreferenceKey, section);
+    } catch (error) {
+      console.error("Could not save the admin workspace section:", error);
+    }
+  }, [dashboardPreferenceKey, section, visibleNav]);
   const [expandedNavGroups, setExpandedNavGroups] = useState<Record<string, boolean>>({
     Overview: true,
     "Students & admissions": true,
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  useScrollReveal(contentRef, `${section}:${roles.join(",")}`, true);
+  const restoredPreferenceKeyRef = useRef<string | null>(null);
+  useScrollReveal(contentRef, `${activeSection}:${roles.join(",")}`, true);
   const [passwordSetup, setPasswordSetup] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -531,98 +634,112 @@ export function StaffDashboard() {
 
   const metadataName = user.user_metadata["full_name"];
   const signedInName =
-    staffProfileQuery.data ||
+    staffProfileQuery.data?.fullName ||
     (typeof metadataName === "string" ? metadataName : null) ||
     user.email?.split("@")[0] ||
     "Staff member";
   const staffRoleLabel = roles.map((role) => role.replaceAll("_", " ")).join(", ");
-  const sectionTitle = navItems.find((item) => item.id === section)?.title ?? "Dashboard";
-  const content =
-    section === "dashboard" ? (
-      <Overview onNavigate={setSection} />
-    ) : section === "media" ? (
-      <SiteMediaManager />
-    ) : section === "site-copy" ? (
-      <SiteCopyManager />
-    ) : section === "applications" ? (
-      <ApplicationsPanel />
-    ) : section === "students" ? (
-      <StudentsPanel
-        canManage={can(roles, ["academic_admin"])}
-        canViewDocuments={can(roles, ["admissions_admin"])}
-        canManageDocuments={can(roles, ["admissions_admin"])}
-        canViewAcademicRecords={can(roles, ["academic_admin"])}
-        canViewFinancialRecords={can(roles, ["super_admin"])}
-        userId={user.id}
-      />
-    ) : section === "faqs" ? (
-      <FaqManagementPanel />
-    ) : section === "courses" || section === "admissions" ? (
-      <ManagementPanel />
-    ) : section === "reports" ? (
-      <ReportsPanel />
-    ) : section === "system-owner" ? (
-      <SystemOwnerPanel isAuditor={!roles.includes("system_owner")} onNavigate={setSection} />
-    ) : section === "online-users" ? (
-      <OnlineUsersPanel />
-    ) : section === "audit" ? (
-      <AuditLogPanel />
-    ) : section === "settings" ? (
-      <StaffPasswordSettings email={user.email ?? ""} />
-    ) : section === "staff" ? (
-      <StaffSettings />
-    ) : section === "users" ? (
-      <SystemUsersPanel />
-    ) : section === "progression" ? (
-      <StudentProgressionPanel />
-    ) : section === "regulatory" ? (
-      <RegulatoryActionTracker />
-    ) : section === "exam-candidates" ? (
-      <ExamCandidateManager />
-    ) : section === "student-inbox" ? (
-      <PortalInboxPanel />
-    ) : section === "course-feedback" ? (
-      <CourseFeedbackPanel />
-    ) : section === "academic-calendar" ? (
-      <AcademicCalendarPanel />
-    ) : section === "facilitator-evaluations" ? (
-      <FacilitatorEvaluationPanel />
-    ) : section === "facilitators" ? (
-      <FacilitatorManager />
-    ) : section === "holiday-program" ? (
-      <HolidayProgramAdminPanel />
-    ) : section === "lms" ? (
-      <OnlineCourseLmsPanel />
-    ) : section === "live-classes" ? (
-      <LiveClassAdminPanel />
-    ) : section === "fees" ? (
-      <>
-        <FeeManagementPanel />
-        <FeeStatementTemplatePanel />
-        <DataDirectory
-          section={section}
-          userId={user.id}
-          canExtendTime={roles.includes("system_owner")}
-        />
-      </>
-    ) : section === "communications" ? (
-      <CommunicationsPanel />
-    ) : section === "hr" ? (
-      <HRManagementPanel userId={user.id} />
-    ) : section === "inventory" ? (
-      <InventoryPanel />
-    ) : section === "payhero" ? (
-      <PayHeroSettingsPanel />
-    ) : (
-      <DataDirectory
-        section={section}
-        userId={user.id}
-        canExtendTime={roles.includes("system_owner")}
-      />
-    );
+  const sectionTitle = navItems.find((item) => item.id === activeSection)?.title ?? "Dashboard";
+  const renderSectionContent = (selectedSection: DashboardSection) => {
+    switch (selectedSection) {
+      case "dashboard":
+        return <Overview onNavigate={navigateToSection} />;
+      case "media":
+        return <SiteMediaManager />;
+      case "site-copy":
+        return <SiteCopyManager />;
+      case "applications":
+        return <ApplicationsPanel />;
+      case "students":
+        return (
+          <StudentsPanel
+            canManage={can(roles, ["academic_admin"])}
+            canViewDocuments={can(roles, ["admissions_admin"])}
+            canManageDocuments={can(roles, ["admissions_admin"])}
+            canViewAcademicRecords={can(roles, ["academic_admin"])}
+            canViewFinancialRecords={can(roles, ["super_admin"])}
+            userId={user.id}
+          />
+        );
+      case "faqs":
+        return <FaqManagementPanel />;
+      case "courses":
+      case "admissions":
+        return <ManagementPanel />;
+      case "reports":
+        return <ReportsPanel />;
+      case "system-owner":
+        return (
+          <SystemOwnerPanel
+            isAuditor={!roles.includes("system_owner")}
+            onNavigate={navigateToSection}
+          />
+        );
+      case "online-users":
+        return <OnlineUsersPanel />;
+      case "audit":
+        return <AuditLogPanel />;
+      case "settings":
+        return <StaffPasswordSettings email={user.email ?? ""} />;
+      case "staff":
+        return <StaffSettings />;
+      case "users":
+        return <SystemUsersPanel />;
+      case "progression":
+        return <StudentProgressionPanel />;
+      case "regulatory":
+        return <RegulatoryActionTracker />;
+      case "exam-candidates":
+        return <ExamCandidateManager />;
+      case "student-inbox":
+        return <PortalInboxPanel />;
+      case "course-feedback":
+        return <CourseFeedbackPanel />;
+      case "academic-calendar":
+        return <AcademicCalendarPanel />;
+      case "facilitator-evaluations":
+        return <FacilitatorEvaluationPanel />;
+      case "facilitators":
+        return <FacilitatorManager />;
+      case "holiday-program":
+        return <HolidayProgramAdminPanel />;
+      case "lms":
+        return <OnlineCourseLmsPanel />;
+      case "live-classes":
+        return <LiveClassAdminPanel />;
+      case "fees":
+        return (
+          <>
+            <FeeManagementPanel />
+            <FeeStatementTemplatePanel />
+            <DataDirectory
+              section={selectedSection}
+              userId={user.id}
+              canExtendTime={roles.includes("system_owner")}
+            />
+          </>
+        );
+      case "communications":
+        return <CommunicationsPanel />;
+      case "hr":
+        return <HRManagementPanel userId={user.id} />;
+      case "inventory":
+        return <InventoryPanel />;
+      case "payhero":
+        return <PayHeroSettingsPanel />;
+      default:
+        return (
+          <DataDirectory
+            section={selectedSection}
+            userId={user.id}
+            canExtendTime={roles.includes("system_owner")}
+          />
+        );
+    }
+  };
 
   return (
-    <div className="admin-workspace min-h-dvh bg-muted/40 text-foreground">
+    <div className="admin-workspace min-h-dvh bg-[#f7f8fa] text-foreground">
       <header className="admin-topbar sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border/70 bg-background/95 px-4 text-foreground backdrop-blur-xl sm:px-6">
         <div className="flex items-center gap-3">
           <button
@@ -648,15 +765,19 @@ export function StaffDashboard() {
         <div className="flex items-center gap-3">
           <NotificationBell
             userId={user.id}
-            onNavigate={(category) =>
-              setSection(
+            onNavigate={(category) => {
+              const targetSection =
                 category === "messages"
                   ? "student-inbox"
                   : category === "academics"
                     ? "progression"
-                    : "course-feedback",
-              )
-            }
+                    : "course-feedback";
+              if (!visibleNav.some((item) => item.id === targetSection)) {
+                toast.error("You do not have access to that notification category.");
+                return;
+              }
+              navigateToSection(targetSection);
+            }}
           />
           <span className="hidden max-w-56 text-right sm:block">
             <span className="block truncate text-sm font-semibold text-brand">{signedInName}</span>
@@ -691,7 +812,7 @@ export function StaffDashboard() {
               toast.error("You do not have access to that search result.");
               return;
             }
-            setSection(target.id);
+            navigateToSection(target.id);
             setMobileNavOpen(false);
           }}
         />
@@ -707,7 +828,7 @@ export function StaffDashboard() {
         )}
         <aside
           id="admin-workspace-navigation"
-          className={`admin-sidebar ${mobileNavOpen ? "block" : "hidden"} fixed inset-y-16 left-0 z-20 w-72 overflow-y-auto border-r bg-card p-4 lg:sticky lg:top-16 lg:block lg:h-[calc(100vh-4rem)] lg:shrink-0`}
+          className={`admin-sidebar ${mobileNavOpen ? "block" : "hidden"} fixed inset-y-16 left-0 z-20 w-64 overflow-y-auto border-r bg-card p-4 lg:sticky lg:top-16 lg:block lg:h-[calc(100vh-4rem)] lg:shrink-0`}
         >
           <p className="px-3 pb-2 pt-2 text-xs font-semibold uppercase tracking-widest text-primary">
             Profia workspace
@@ -741,12 +862,12 @@ export function StaffDashboard() {
                         <button
                           key={id}
                           type="button"
-                          aria-current={section === id ? "page" : undefined}
+                          aria-current={activeSection === id ? "page" : undefined}
                           onClick={() => {
-                            setSection(id);
+                            navigateToSection(id);
                             setMobileNavOpen(false);
                           }}
-                          className={`admin-nav-link flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${section === id ? "is-active bg-accent text-brand shadow-sm ring-1 ring-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                          className={`admin-nav-link flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${activeSection === id ? "is-active bg-accent text-brand shadow-sm ring-1 ring-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
                         >
                           <Icon className="h-4 w-4 shrink-0" />
                           {title}
@@ -769,6 +890,39 @@ export function StaffDashboard() {
                 Could not load your profile name: {staffProfileQuery.error.message}
               </p>
             )}
+            <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={staffProfileQuery.data?.whatsappNotificationsOptIn ?? false}
+                disabled={
+                  whatsappConsentBusy ||
+                  (!staffProfileQuery.data?.phone &&
+                    !staffProfileQuery.data?.whatsappNotificationsOptIn)
+                }
+                onChange={(event) => void updateWhatsappNotificationsConsent(event.target.checked)}
+              />
+              <span>Receive optional system alerts by WhatsApp</span>
+            </label>
+            <Input
+              aria-label="WhatsApp mobile number"
+              className="mt-2 h-8 text-xs"
+              placeholder="254710221122"
+              value={whatsappPhone}
+              onChange={(event) => setWhatsappPhone(event.target.value)}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-2 h-7 text-xs"
+              disabled={
+                whatsappConsentBusy || whatsappPhone === (staffProfileQuery.data?.phone ?? "")
+              }
+              onClick={() => void saveWhatsappPhone()}
+            >
+              Save number
+            </Button>
           </div>
         </aside>
         <main className="admin-main min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
@@ -784,14 +938,25 @@ export function StaffDashboard() {
                 size="sm"
                 className="hidden sm:inline-flex"
                 aria-label="Go to staff dashboard"
-                onClick={() => setSection("dashboard")}
+                onClick={() => navigateToSection("dashboard")}
               >
                 Staff workspace
               </Button>
             </div>
-            <div key={section} ref={contentRef} className="dashboard-section-transition">
-              {content}
-            </div>
+            {[...new Set([...visitedSections, activeSection])].map((visitedSection) => {
+              const active = visitedSection === activeSection;
+              return (
+                <AdminPanelVisibilityProvider key={visitedSection} active={active}>
+                  <div
+                    ref={active ? contentRef : null}
+                    hidden={!active}
+                    className={active ? "dashboard-section-transition" : undefined}
+                  >
+                    {renderSectionContent(visitedSection)}
+                  </div>
+                </AdminPanelVisibilityProvider>
+              );
+            })}
           </div>
         </main>
       </div>
@@ -3497,6 +3662,7 @@ function StaffSettings() {
 }
 
 function FeeManagementPanel() {
+  const adminPanelActive = useAdminPanelActive();
   const { user } = useUser();
   const queryClient = useQueryClient();
   const [manualPaymentId, setManualPaymentId] = useState<string | null>(null);
@@ -3523,7 +3689,7 @@ function FeeManagementPanel() {
       if (payments.error) throw payments.error;
       return { accounts: accounts.data, payments: payments.data };
     },
-    refetchInterval: 20_000,
+    refetchInterval: adminPanelActive ? 20_000 : false,
   });
   const manualPaymentMutation = useMutation({
     mutationFn: async () => {
@@ -3856,6 +4022,7 @@ function FeeManagementPanel() {
 }
 
 function OnlineUsersPanel() {
+  const adminPanelActive = useAdminPanelActive();
   const query = useQuery({
     queryKey: ["admin", "online-users"],
     queryFn: async () => {
@@ -3863,7 +4030,7 @@ function OnlineUsersPanel() {
       if (error) throw error;
       return data ?? [];
     },
-    refetchInterval: 15_000,
+    refetchInterval: adminPanelActive ? 15_000 : false,
   });
 
   if (query.isLoading) return <LoadingState />;
@@ -3903,6 +4070,7 @@ function OnlineUsersPanel() {
 }
 
 function AuditLogPanel() {
+  const adminPanelActive = useAdminPanelActive();
   const query = useQuery({
     queryKey: ["admin", "audit-log"],
     queryFn: async () => {
@@ -3930,7 +4098,7 @@ function AuditLogPanel() {
         };
       });
     },
-    refetchInterval: 15_000,
+    refetchInterval: adminPanelActive ? 15_000 : false,
   });
 
   if (query.isLoading) return <LoadingState />;

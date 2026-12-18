@@ -1984,28 +1984,62 @@ offers optional WhatsApp status updates; enrolled students can opt in or out of
 learning updates from their profile. Previously queued, undelivered WhatsApp
 messages are suppressed by this migration rather than sent retroactively.
 
+Apply `drizzle/migrations/0086_whatsapp_transactional_notifications.sql` after
+migration 0085. Students can separately opt in to WhatsApp fee-balance and
+course-progression reminders from their profile; staff can add a mobile number
+and opt in to regulatory deadline and system-health alerts from the admin
+workspace. These preferences are off by default. Application-status and learning
+messages keep their existing separate consent choices. WhatsApp is not used for
+login codes, MFA, or admin-composed/bulk email.
+
 Deploy `supabase/functions/send-application-notifications` and configure these
 Edge Function secrets: `RESEND_API_KEY`, `SCHOOL_EMAIL_FROM`,
 `PUBLIC_SITE_URL`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
-`WHATSAPP_TEMPLATE_NAME`, and `WHATSAPP_LEARNING_TEMPLATE_NAME`. Optionally set
-`WHATSAPP_TEMPLATE_LANGUAGE` and `WHATSAPP_API_VERSION`. Both WhatsApp templates
-must be approved by Meta. The admission template must contain six body text
+`WHATSAPP_TEMPLATE_NAME`, and `WHATSAPP_LEARNING_TEMPLATE_NAME`. Set
+`WHATSAPP_TRANSACTIONAL_TEMPLATE_NAME` to override the generic notification
+template name; its default is `profia_transactional_notification`. Optionally
+set `WHATSAPP_REGULATORY_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE`, and
+`WHATSAPP_API_VERSION`. WhatsApp templates must be approved by Meta. The
+admission template must contain six body text
 parameters in this order: student name, application number, status, application
 email, student portal URL, and the school's WhatsApp contact number. The
 learning-notification template must contain six body text parameters in this
 order: student name, item type, item title, course title, due/opening time, and
-student portal URL. The contact number for admission notifications is read from
+student portal URL. The generic transactional template must contain four body
+text parameters in this order: recipient name, notification title, short
+summary, and portal/action URL. Its definition is
+`supabase/templates/whatsapp/profia_transactional_notification.json`. The
+contact number for admission notifications is read from
 the `general.whatsapp` site setting; the API phone-number ID and token must
 belong to the school's WhatsApp Business sender and are separate credentials.
 Ready-to-submit Meta template definitions are in
 `supabase/templates/whatsapp/profia_admission_update.json` and
-`supabase/templates/whatsapp/profia_learning_published.json`. Create each
+`supabase/templates/whatsapp/profia_learning_published.json`; the shared
+transactional template is in
+`supabase/templates/whatsapp/profia_transactional_notification.json`. Create each
 template in WhatsApp Manager or with the WhatsApp Business Management API and
 wait for Meta approval before sending. The worker defaults to the template
-names in those files; the two template-name secrets are optional overrides.
+names in those files; the admission, learning, transactional, and regulatory
+template-name secrets are optional overrides.
 Resend is used only for email. WhatsApp messages are sent through the Meta
 WhatsApp Cloud API and require a WhatsApp Business phone number ID and access
-token.
+token. Deploy `send-student-progression-followups`,
+`send-regulatory-deadline-reminders`, and `system-health-alerts` as well. The
+progression and system-health workers use the shared transactional template;
+regulatory reminders use their dedicated
+`profia_regulatory_deadline_reminder` template.
+
+For a low-cost setup, connect directly to Meta's Cloud API instead of paying a
+third-party WhatsApp provider. Meta's developer dashboard provides a test
+business number and temporary token for development. For production, connect
+Profia's business number, create a permanent system-user token, and submit the
+utility templates for approval. Production notification templates are generally
+charged per delivered message by country; the free monthly service-message
+allowance does not cover these business-initiated utility notifications. Check
+[Meta's current pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing)
+before enabling sends. See Meta's
+[Cloud API setup guide](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started)
+for the test-number-to-production setup steps.
 
 Schedule authenticated POST requests to
 `/functions/v1/send-application-notifications` at least once per minute, using
