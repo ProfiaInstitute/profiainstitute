@@ -47,7 +47,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
 function withSecurityHeaders(response: Response, request: Request): Response {
   const headers = new Headers(response.headers);
   headers.set(
-    "Content-Security-Policy-Report-Only",
+    "Content-Security-Policy",
     [
       "default-src 'self'",
       "base-uri 'self'",
@@ -56,10 +56,13 @@ function withSecurityHeaders(response: Response, request: Request): Response {
       "form-action 'self'",
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
-      "connect-src 'self'",
-      "media-src 'self' blob:",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.livekit.cloud wss://*.livekit.cloud https://vitals.vercel-insights.com https://analytics.google.com https://www.google-analytics.com",
+      "media-src 'self' blob: https:",
+      "frame-src 'self' https://www.youtube.com https://youtube.com",
+      "worker-src 'self' blob:",
+      "upgrade-insecure-requests",
     ].join("; "),
   );
   headers.set("X-Content-Type-Options", "nosniff");

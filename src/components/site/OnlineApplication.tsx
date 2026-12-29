@@ -50,6 +50,23 @@ type ApplicationDocumentType = (typeof applicationDocumentTypes)[number]["id"];
 type SubmittedApplication = { id: string; token: string; number: string };
 const maxDocumentSize = 5 * 1024 * 1024;
 const acceptedDocumentTypes = new Set(["application/pdf", "image/jpeg", "image/png"]);
+const admissionFeeAmount = 1000;
+
+type AdmissionPaymentTarget =
+  | { applicationId: string; token: string }
+  | { applicationNumber: string; contact: string };
+
+async function initiateAdmissionFeePayment(target: AdmissionPaymentTarget, phone: string) {
+  const { data, error } = await supabase.functions.invoke("create-admission-payment", {
+    body: { ...target, phone },
+  });
+  if (error) throw error;
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw new Error("The payment response was not valid.");
+  if ("error" in data && typeof data["error"] === "string") throw new Error(data["error"]);
+  return data as Record<string, unknown>;
+}
+
 function documentContentType(file: File) {
   if (acceptedDocumentTypes.has(file.type)) return file.type;
   const extension = file.name.split(".").pop()?.toLowerCase();
@@ -106,6 +123,9 @@ export function OnlineApplication({
   const [submittedApplication, setSubmittedApplication] = useState<SubmittedApplication | null>(
     null,
   );
+  const [admissionFeePhone, setAdmissionFeePhone] = useState("");
+  const [admissionFeeBusy, setAdmissionFeeBusy] = useState(false);
+  const [admissionFeeMessage, setAdmissionFeeMessage] = useState("");
   const [documents, setDocuments] = useState<Record<ApplicationDocumentType, File[]>>({
     "KCSE certificate": [],
     "KCPE certificate": [],
@@ -267,14 +287,48 @@ export function OnlineApplication({
     if (applicationId && uploadToken) {
       const submitted = { id: applicationId, token: uploadToken, number };
       setSubmittedApplication(submitted);
+      setAdmissionFeePhone(values.phone);
       await uploadApplicationDocuments(submitted);
     } else if (Object.values(documents).some((files) => files.length > 0)) {
       setDocumentUploadError(
         "Your application was received, but its document upload could not be started. Contact admissions and provide your application number.",
       );
     }
+
     toast.success("Application submitted successfully");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function payAdmissionFeeNow() {
+    if (!submittedApplication) return;
+    if (!/^\+?[0-9 ]{9,15}$/.test(admissionFeePhone.trim())) {
+      toast.error("Enter a valid Kenyan M-Pesa mobile number.");
+      return;
+    }
+    setAdmissionFeeBusy(true);
+    setAdmissionFeeMessage("");
+    try {
+      const response = await initiateAdmissionFeePayment(
+        {
+          applicationId: submittedApplication.id,
+          token: submittedApplication.token,
+        },
+        admissionFeePhone.trim(),
+      );
+      const message =
+        typeof response["message"] === "string"
+          ? response["message"]
+          : "Check your phone and enter your M-Pesa PIN.";
+      setAdmissionFeeMessage(message);
+      toast.success("M-Pesa prompt requested", { description: message });
+    } catch (paymentError) {
+      const message =
+        paymentError instanceof Error ? paymentError.message : "The payment request failed.";
+      setAdmissionFeeMessage(message);
+      toast.error("Could not request the admission fee payment", { description: message });
+    } finally {
+      setAdmissionFeeBusy(false);
+    }
   }
 
   async function uploadApplicationDocuments(application: SubmittedApplication) {
@@ -363,6 +417,52 @@ export function OnlineApplication({
         <p className="mt-5 rounded-lg bg-cream px-4 py-3 text-xl font-bold tracking-wide text-brand">
           {applicationNumber}
         </p>
+        <div className="mt-6 rounded-xl border border-primary/30 bg-cream p-5 text-left">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+            Admission fee
+          </p>
+          <h3 className="mt-2 text-lg font-bold text-brand">
+            Pay {formatKES(admissionFeeAmount)} now or later
+          </h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            A confirmed admission fee automatically enrols you into the school. You can pay now with
+            an M-Pesa STK prompt or choose to pay later from the application status page.
+          </p>
+          <Field label="M-Pesa phone number">
+            <Input
+              type="tel"
+              value={admissionFeePhone}
+              onChange={(event) => setAdmissionFeePhone(event.target.value)}
+              placeholder="0712 345 678"
+            />
+          </Field>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button
+              type="button"
+              disabled={admissionFeeBusy}
+              onClick={() => void payAdmissionFeeNow()}
+            >
+              {admissionFeeBusy ? "Sending prompt…" : `Pay ${formatKES(admissionFeeAmount)} now`}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={admissionFeeBusy}
+              onClick={() => {
+                setAdmissionFeeMessage(
+                  "You can pay later from the application status page using your application number.",
+                );
+              }}
+            >
+              Pay later
+            </Button>
+          </div>
+          {admissionFeeMessage && (
+            <p role="status" className="mt-3 text-sm text-muted-foreground">
+              {admissionFeeMessage}
+            </p>
+          )}
+        </div>
         <Button asChild variant="outline" className="mt-6">
           <a href={`/application-status?number=${encodeURIComponent(applicationNumber)}`}>
             Check application status
@@ -829,6 +929,9 @@ export function ApplicationStatusLookup({ initialNumber }: { initialNumber?: str
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
+  const [admissionFeePhone, setAdmissionFeePhone] = useState("");
+  const [admissionFeeBusy, setAdmissionFeeBusy] = useState(false);
+  const [admissionFeeMessage, setAdmissionFeeMessage] = useState("");
   const adminMessage =
     result && typeof result["admin_message"] === "string" ? result["admin_message"] : "";
 
@@ -846,6 +949,39 @@ export function ApplicationStatusLookup({ initialNumber }: { initialNumber?: str
     if (queryError) setError(queryError.message);
     else if (!data || typeof data !== "object" || Array.isArray(data)) setNotFound(true);
     else setResult(data as Record<string, unknown>);
+  }
+
+  async function payAdmissionFee() {
+    if (!result) {
+      setAdmissionFeeMessage("Application verification details are unavailable.");
+      return;
+    }
+    if (!/^\+?[0-9 ]{9,15}$/.test(admissionFeePhone.trim())) {
+      setAdmissionFeeMessage("Enter a valid Kenyan M-Pesa mobile number.");
+      return;
+    }
+    setAdmissionFeeBusy(true);
+    setAdmissionFeeMessage("");
+    try {
+      const response = await initiateAdmissionFeePayment(
+        {
+          applicationNumber: number.trim(),
+          contact: contact.trim(),
+        },
+        admissionFeePhone.trim(),
+      );
+      setAdmissionFeeMessage(
+        typeof response["message"] === "string"
+          ? response["message"]
+          : "Check your phone and enter your M-Pesa PIN.",
+      );
+    } catch (paymentError) {
+      setAdmissionFeeMessage(
+        paymentError instanceof Error ? paymentError.message : "The payment request failed.",
+      );
+    } finally {
+      setAdmissionFeeBusy(false);
+    }
   }
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -908,6 +1044,42 @@ export function ApplicationStatusLookup({ initialNumber }: { initialNumber?: str
             />
           </div>
           {adminMessage && <p className="mt-4 rounded-lg bg-cream p-4 text-sm">{adminMessage}</p>}
+          {result["admission_fee_paid"] !== true && result["status"] !== "enrolled" && (
+            <div className="mt-5 rounded-xl border border-primary/30 bg-cream p-5">
+              <h4 className="font-semibold text-brand">
+                Pay the {formatKES(admissionFeeAmount)} admission fee
+              </h4>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Confirm the fee by M-Pesa to automatically enrol this application.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
+                <Input
+                  type="tel"
+                  value={admissionFeePhone}
+                  onChange={(event) => setAdmissionFeePhone(event.target.value)}
+                  placeholder="M-Pesa phone number"
+                  aria-label="M-Pesa phone number"
+                />
+                <Button
+                  type="button"
+                  disabled={admissionFeeBusy}
+                  onClick={() => void payAdmissionFee()}
+                >
+                  {admissionFeeBusy ? "Sending prompt…" : "Pay with M-Pesa"}
+                </Button>
+              </div>
+              {admissionFeeMessage && (
+                <p role="status" className="mt-3 text-sm text-muted-foreground">
+                  {admissionFeeMessage}
+                </p>
+              )}
+            </div>
+          )}
+          {result["admission_fee_paid"] === true && (
+            <p role="status" className="mt-5 text-sm font-medium text-success">
+              Admission fee confirmed. Your application is enrolled.
+            </p>
+          )}
         </section>
       )}
     </div>

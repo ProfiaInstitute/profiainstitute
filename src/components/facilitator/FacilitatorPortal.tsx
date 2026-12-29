@@ -27,6 +27,7 @@ import { CatQuestionImporter } from "@/components/academics/CatQuestionImporter"
 import { CatQuestionPreview } from "@/components/academics/CatQuestionPreview";
 import { FacilitatorCatPerformance } from "@/components/facilitator/FacilitatorCatPerformance";
 import { FacilitatorLiveClasses } from "@/components/facilitator/FacilitatorLiveClasses";
+import { EmployeePayslipPanel } from "@/components/facilitator/EmployeePayslipPanel";
 import { SubmissionFileDownloads } from "@/components/academics/SubmissionFileDownloads";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -179,6 +180,19 @@ const initialQuestion = (): FacilitatorCatQuestion => ({
 export function FacilitatorPortal() {
   const { user, loading, error: sessionError } = useUser();
   const rolesQuery = useRoles(user?.id);
+  const employeeQuery = useQuery({
+    queryKey: ["facilitator", "employee-record", user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("hr_employees")
+        .select("id")
+        .eq("user_id", user!.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
   const [resetMode, setResetMode] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -202,7 +216,7 @@ export function FacilitatorPortal() {
       />
     );
   }
-  if (loading || (user && rolesQuery.isLoading))
+  if (loading || (user && (rolesQuery.isLoading || employeeQuery.isLoading)))
     return <PortalMessage>Loading facilitator portal…</PortalMessage>;
   if (sessionError)
     return <PortalMessage error={sessionError.message} retry={() => window.location.reload()} />;
@@ -224,11 +238,24 @@ export function FacilitatorPortal() {
     return (
       <PortalMessage error={rolesQuery.error.message} retry={() => void rolesQuery.refetch()} />
     );
-  if (!rolesQuery.data?.includes("facilitator"))
+  if (employeeQuery.error)
+    return (
+      <PortalMessage
+        error={employeeQuery.error.message}
+        retry={() => void employeeQuery.refetch()}
+      />
+    );
+  if (!rolesQuery.data?.includes("facilitator") && !employeeQuery.data)
     return (
       <PortalMessage error="Facilitator access is not assigned to this account. Contact the Institute administrator." />
     );
-  return <FacilitatorWorkspace userId={user.id} email={user.email ?? ""} />;
+  return (
+    <FacilitatorWorkspace
+      userId={user.id}
+      email={user.email ?? ""}
+      employeeId={employeeQuery.data?.id ?? null}
+    />
+  );
 }
 
 function FacilitatorSignIn() {
@@ -336,7 +363,15 @@ function FacilitatorSignIn() {
   );
 }
 
-function FacilitatorWorkspace({ userId, email }: { userId: string; email: string }) {
+function FacilitatorWorkspace({
+  userId,
+  email,
+  employeeId,
+}: {
+  userId: string;
+  email: string;
+  employeeId: string | null;
+}) {
   const queryClient = useQueryClient();
   const contentRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState("");
@@ -949,20 +984,7 @@ function FacilitatorWorkspace({ userId, email }: { userId: string; email: string
       <PortalMessage error={unitsQuery.error.message} retry={() => void unitsQuery.refetch()} />
     );
   if (!unitsQuery.data?.length) {
-    return (
-      <PortalMessage>
-        <div className="space-y-3">
-          <p>No active teaching units are assigned to your account yet.</p>
-          <p className="text-sm text-muted-foreground">
-            Contact the academic administration to be assigned to a course unit.
-          </p>
-          <Button variant="outline" onClick={() => void signOut()}>
-            <LogOut className="mr-2 h-4 w-4" />
-            Sign out
-          </Button>
-        </div>
-      </PortalMessage>
-    );
+    return <EmployeeOnlyWorkspace employeeId={employeeId} signOut={signOut} />;
   }
   if (!activeUnit)
     return <PortalMessage error="The assigned course unit is no longer available." />;
@@ -989,6 +1011,7 @@ function FacilitatorWorkspace({ userId, email }: { userId: string; email: string
       : []),
     { id: "facilitator-inbox", title: "Student inbox", icon: MessageCircle },
     { id: "facilitator-memos", title: "Memos", icon: FileText },
+    { id: "employee-payslips", title: "Payslips", icon: Download },
     { id: "facilitator-profile", title: "My profile", icon: UserRound },
   ];
   const mobileNavigationItems = [
@@ -996,10 +1019,11 @@ function FacilitatorWorkspace({ userId, email }: { userId: string; email: string
     "facilitator-live-classes",
     "facilitator-students",
     "facilitator-inbox",
+    "employee-payslips",
   ]
     .map((id) => navigationItems.find((item) => item.id === id))
     .filter((item): item is (typeof navigationItems)[number] => Boolean(item))
-    .slice(0, 4);
+    .slice(0, 5);
   const moreNavigationItems = navigationItems.filter(
     (item) => !mobileNavigationItems.some((mobileItem) => mobileItem.id === item.id),
   );
@@ -1993,6 +2017,9 @@ function FacilitatorWorkspace({ userId, email }: { userId: string; email: string
                 profile={profileQuery.data}
               />
             )}
+            {activeSection === "employee-payslips" && employeeId && (
+              <EmployeePayslipPanel employeeId={employeeId} />
+            )}
           </div>
         </main>
       </div>
@@ -2072,6 +2099,38 @@ function PortalNavLink({
     >
       {children}
     </a>
+  );
+}
+
+function EmployeeOnlyWorkspace({
+  employeeId,
+  signOut,
+}: {
+  employeeId: string | null;
+  signOut: () => Promise<void>;
+}) {
+  return (
+    <main className="min-h-dvh bg-muted/40 px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-4xl space-y-5">
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5 shadow-card">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              Staff portal
+            </p>
+            <h1 className="mt-1 text-2xl font-bold text-brand">My employment</h1>
+          </div>
+          <Button type="button" variant="outline" onClick={() => void signOut()}>
+            <LogOut className="mr-2 h-4 w-4" />
+            Sign out
+          </Button>
+        </header>
+        {employeeId ? (
+          <EmployeePayslipPanel employeeId={employeeId} />
+        ) : (
+          <PortalMessage error="Your HR employee record could not be found." />
+        )}
+      </div>
+    </main>
   );
 }
 

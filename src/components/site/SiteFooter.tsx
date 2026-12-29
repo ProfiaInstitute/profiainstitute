@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { Facebook, Mail, MapPin, Phone } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useActiveIntake, useGeneral, whatsappLink } from "@/lib/site";
 
 export function SiteFooter() {
@@ -8,7 +7,7 @@ export function SiteFooter() {
   const activeIntake = useActiveIntake();
   return (
     <footer className="bg-brand-deep text-brand-foreground">
-      <div className="bg-gradient-brand">
+      <div className="bg-brand">
         <div className="container-site flex flex-col items-start justify-between gap-4 py-10 md:flex-row md:items-center">
           <div>
             <h2 className="text-2xl font-bold">Ready to start your journey?</h2>
@@ -26,23 +25,28 @@ export function SiteFooter() {
                     : "There is no active intake at the moment. Contact admissions for upcoming dates."}
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild variant="hero" size="lg">
-              <Link to="/admission" search={{}}>
-                Apply Now
-              </Link>
-            </Button>
-            <Button asChild variant="heroOutline" size="lg">
-              <a href={whatsappLink(g.whatsapp)} target="_blank" rel="noopener noreferrer">
-                Chat on WhatsApp
-              </a>
-            </Button>
+          <div className="flex flex-wrap items-center gap-6">
+            <Link
+              to="/admission"
+              search={{}}
+              className="text-lg font-semibold text-primary underline decoration-primary/50 underline-offset-8"
+            >
+              Apply Now
+            </Link>
+            <a
+              href={whatsappLink(g.whatsapp)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-base font-semibold text-brand-foreground underline decoration-brand-foreground/40 underline-offset-8"
+            >
+              Chat on WhatsApp
+            </a>
           </div>
         </div>
       </div>
       <div className="container-site grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <div className="inline-block rounded-lg bg-background p-2">
+          <div className="inline-block">
             <img
               src={g.logo_url}
               alt="Profia Institute logo"
@@ -62,7 +66,7 @@ export function SiteFooter() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Facebook"
-              className="mt-4 inline-flex h-9 w-9 items-center justify-center rounded-full bg-brand-foreground/10 hover:bg-primary"
+              className="mt-4 inline-flex h-9 w-9 items-center justify-center text-brand-foreground hover:text-primary"
             >
               <Facebook className="h-4 w-4" />
             </a>

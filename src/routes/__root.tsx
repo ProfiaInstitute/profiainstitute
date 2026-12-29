@@ -282,7 +282,7 @@ function RootComponent() {
           });
           return false;
         }
-        toast.info("You were signed out after 5 minutes of inactivity.");
+        toast.info("You were signed out after 30 minutes of inactivity.");
         if (result.error) {
           toast.error("The session ended, but sign-out activity could not be fully recorded.", {
             description: result.error.message,
@@ -305,8 +305,13 @@ function RootComponent() {
     };
     const startPresence = () => {
       if (heartbeat !== undefined) return;
+      if (document.visibilityState !== "visible") return;
       void updatePresence();
-      heartbeat = setInterval(() => void updatePresence(), 25_000);
+      heartbeat = setInterval(() => void updatePresence(), 60_000);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") startPresence();
+      else stopPresence();
     };
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -365,11 +370,13 @@ function RootComponent() {
         console.error("Could not restore the session for online presence:", error);
       },
     );
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       mounted = false;
       stopPresence();
       inactivityCleanup?.();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       data.subscription.unsubscribe();
     };
   }, [router, queryClient]);

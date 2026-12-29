@@ -158,7 +158,7 @@ declare
   v_enrollment_id uuid;
   v_level_fee numeric(12, 2);
 begin
-  if not public.has_any_role(auth.uid(), array['super_admin','admissions_admin','academic_admin']::public.app_role[]) then
+  if auth.uid() is not null and not public.has_any_role(auth.uid(), array['super_admin','admissions_admin','academic_admin']::public.app_role[]) then
     raise exception 'Forbidden';
   end if;
   select * into a from public.applications where id = _application_id for update;

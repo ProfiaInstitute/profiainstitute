@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -15,7 +15,6 @@ import {
   Play,
   UserRound,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { SCHOOL_ROUTES, seo, useActiveIntake, useMedia, useSchools, useSetting } from "@/lib/site";
 import {
@@ -126,14 +125,11 @@ function Home() {
             decoding="async"
           />
         ))}
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(24,7,10,0.8)_0%,rgba(39,9,14,0.68)_42%,rgba(39,9,14,0.3)_100%)]" />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,rgba(24,7,10,0.28)_0%,transparent_38%)]" />
+        <div className="absolute inset-0 -z-10 bg-brand-deep/75" />
         <div className="container-site grid min-h-[44rem] items-center gap-10 py-12 sm:min-h-[40rem] sm:py-14 lg:min-h-[38rem] lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,0.7fr)] lg:gap-16 lg:py-16">
           <div className="animate-fade-up py-2 lg:py-8">
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/20 px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] text-white/95 backdrop-blur-sm sm:text-sm">
-              <span className="h-2 w-2 rounded-full bg-primary" />
-              Profia Institute of Professionals
-              <span className="text-white/60">·</span> Homa Bay, Kenya
+            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">
+              Profia Institute of Professionals · Homa Bay, Kenya
             </p>
             {activeIntake.isError && (
               <p role="status" className="mt-4 text-sm text-white/85">
@@ -145,7 +141,7 @@ function Home() {
                 Featured slides are temporarily unavailable. Showing the default campus image.
               </p>
             )}
-            <h1 className="mt-6 max-w-3xl text-4xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-[3.8rem]">
+            <h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-tight text-white sm:text-5xl lg:text-6xl">
               <span aria-live="polite" aria-atomic="true">
                 {currentSlide.caption || hero.title}
               </span>
@@ -154,28 +150,27 @@ function Home() {
               Build practical skills, earn recognised qualifications and take your next step with a
               learning community rooted in Homa Bay.
             </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Button asChild variant="hero" size="lg" className="px-7">
-                <Link to="/admission" search={{}}>
-                  {hero.cta || "Apply now"} <ArrowRight className="ml-1 h-4 w-4" />
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="heroOutline"
-                size="lg"
-                className="border-white/60 bg-white/5 px-7 text-white hover:bg-white/15"
+            <div className="mt-8 flex flex-wrap items-center gap-6">
+              <Link
+                to="/admission"
+                search={{}}
+                className="inline-flex items-center gap-2 text-lg font-semibold text-primary underline decoration-primary/50 underline-offset-8 transition hover:text-white"
               >
-                <Link to="/academics">Explore programmes</Link>
-              </Button>
+                {hero.cta || "Apply now"} <ArrowRight className="h-5 w-5" />
+              </Link>
+              <Link
+                to="/academics"
+                className="text-base font-semibold text-white underline decoration-white/40 underline-offset-8 transition hover:decoration-primary"
+              >
+                Explore programmes
+              </Link>
             </div>
           </div>
 
-          <aside className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-white/35 bg-brand-deep/30 text-white shadow-[0_16px_48px_-24px_rgba(0,0,0,0.35)] backdrop-blur-sm backdrop-saturate-125 lg:ml-auto">
-            <div className="h-px bg-gradient-to-r from-transparent via-white/80 to-transparent" />
-            <div className="p-6 sm:p-8">
+          <aside className="relative mx-auto w-full max-w-md text-white lg:ml-auto">
+            <div>
               <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-primary">
+                <span className="flex h-11 w-11 items-center justify-center text-primary">
                   <CalendarDays className="h-5 w-5" />
                 </span>
                 <div>
@@ -190,18 +185,17 @@ function Home() {
 
               {activeIntake.data ? (
                 <>
-                  <p className="mt-6 inline-flex items-center gap-2 rounded-full border border-emerald-200/20 bg-emerald-300/15 px-3 py-1.5 text-xs font-bold text-emerald-100">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <p className="mt-6 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-100">
                     Applications open
                   </p>
-                  <h2 className="mt-3 text-2xl font-extrabold leading-tight text-white sm:text-3xl">
+                  <h2 className="mt-3 text-2xl font-semibold leading-tight text-white sm:text-3xl">
                     {activeIntake.data.name}
                   </h2>
                   <p className="mt-2 text-sm leading-6 text-white/75">
                     Take the next step toward a practical, career-focused qualification.
                   </p>
                   {(activeIntake.data.start_date || activeIntake.data.application_deadline) && (
-                    <dl className="mt-5 grid grid-cols-2 gap-3 border-y border-white/20 py-4">
+                    <dl className="mt-5 grid grid-cols-2 gap-6">
                       {activeIntake.data.start_date && (
                         <div>
                           <dt className="text-[11px] font-semibold uppercase tracking-wide text-white/60">
@@ -239,7 +233,7 @@ function Home() {
                   <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-primary">
                     Find your next step
                   </p>
-                  <h2 className="mt-3 text-2xl font-extrabold leading-tight text-white sm:text-3xl">
+                  <h2 className="mt-3 text-2xl font-semibold leading-tight text-white sm:text-3xl">
                     Your future starts here.
                   </h2>
                   <p className="mt-2 text-sm leading-6 text-white/75">
@@ -253,16 +247,18 @@ function Home() {
                 </>
               )}
 
-              <div className="mt-6 grid gap-2.5">
-                <Button asChild variant="hero" className="w-full justify-between">
-                  <Link to="/admission" search={{}}>
-                    Start your application <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </Button>
+              <div className="mt-6 flex flex-wrap items-center gap-5">
+                <Link
+                  to="/admission"
+                  search={{}}
+                  className="inline-flex items-center gap-2 font-semibold text-primary underline decoration-primary/50 underline-offset-8"
+                >
+                  Start your application <ArrowRight className="h-4 w-4" />
+                </Link>
                 <Link
                   to="/application-status"
                   search={{}}
-                  className="text-center text-sm font-semibold text-white/85 underline-offset-4 hover:text-primary hover:underline"
+                  className="text-sm font-semibold text-white/85 underline decoration-white/40 underline-offset-8 hover:text-primary"
                 >
                   Already applied? Track your application
                 </Link>
@@ -276,7 +272,7 @@ function Home() {
               type="button"
               aria-label="Previous hero slide"
               onClick={() => setSlideIndex((index) => (index - 1 + slides.length) % slides.length)}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/50 bg-black/20 text-white transition hover:bg-white/20"
+              className="flex h-9 w-9 items-center justify-center text-white transition hover:text-primary"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
@@ -287,14 +283,14 @@ function Home() {
                 aria-label={`Show hero slide ${index + 1}`}
                 aria-current={slideIndex === index ? "true" : undefined}
                 onClick={() => setSlideIndex(index)}
-                className={`h-2.5 rounded-full transition-all ${slideIndex === index ? "w-8 bg-primary" : "w-2.5 bg-white/70 hover:bg-white"}`}
+                className={`text-xs font-semibold transition ${slideIndex === index ? "text-primary" : "text-white/60 hover:text-white"}`}
               />
             ))}
             <button
               type="button"
               aria-label="Next hero slide"
               onClick={() => setSlideIndex((index) => (index + 1) % slides.length)}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/50 bg-black/20 text-white transition hover:bg-white/20"
+              className="flex h-9 w-9 items-center justify-center text-white transition hover:text-primary"
             >
               <ChevronRight className="h-5 w-5" />
             </button>
@@ -303,7 +299,7 @@ function Home() {
               aria-label={carouselPaused ? "Play hero slideshow" : "Pause hero slideshow"}
               aria-pressed={carouselPaused}
               onClick={() => setCarouselPaused((paused) => !paused)}
-              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/50 bg-black/20 text-white transition hover:bg-white/20"
+              className="ml-auto flex h-9 w-9 items-center justify-center text-white transition hover:text-primary"
             >
               {carouselPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
             </button>
@@ -312,13 +308,14 @@ function Home() {
       </section>
 
       <QuickLinks />
+      <TaglineReveal />
 
       {stats.items?.length > 0 && (
-        <section className="border-b bg-background">
+        <section className="bg-background">
           <div className="container-site grid grid-cols-2 divide-x py-8 text-center sm:grid-cols-4">
             {stats.items.map((stat) => (
               <div key={stat.label} className="px-3 sm:px-4">
-                <div className="text-3xl font-extrabold text-primary sm:text-4xl">{stat.value}</div>
+                <div className="text-3xl font-semibold text-primary sm:text-4xl">{stat.value}</div>
                 <div className="mt-1 text-xs font-medium text-muted-foreground sm:text-sm">
                   {stat.label}
                 </div>
@@ -328,27 +325,31 @@ function Home() {
         </section>
       )}
 
-      <section className="container-site grid gap-6 py-14 sm:py-16 lg:grid-cols-[0.8fr_1.2fr] lg:items-center lg:gap-16">
+      <section className="container-site grid gap-8 py-16 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:items-center lg:gap-16">
         <div>
           <p className="eyebrow">Welcome to Profia</p>
-          <h2 className="mt-3 text-3xl font-extrabold leading-tight text-brand sm:text-4xl">
+          <h2 className="mt-3 text-3xl font-semibold leading-tight text-brand sm:text-4xl">
             A practical start to a brighter future.
           </h2>
         </div>
-        <div className="rounded-2xl border bg-muted/30 p-6 sm:p-8">
+        <div>
           <p className="text-base leading-7 text-muted-foreground">
             {about.intro ||
               "Profia Institute is a TVET college and approved KASNEB examination centre in Homa Bay. Explore professional, business and technical courses, including current KASNEB programmes, and contact admissions for details."}
           </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Button asChild variant="outline">
-              <Link to="/about">
-                About the Institute <ArrowRight className="ml-1 h-4 w-4" />
-              </Link>
-            </Button>
-            <Button asChild variant="link" className="text-brand">
-              <Link to="/academics">Explore our schools</Link>
-            </Button>
+          <div className="mt-6 flex flex-wrap items-center gap-6">
+            <Link
+              to="/about"
+              className="inline-flex items-center gap-2 font-semibold text-brand underline decoration-brand/40 underline-offset-8"
+            >
+              About the Institute <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              to="/academics"
+              className="font-semibold text-brand underline decoration-brand/40 underline-offset-8"
+            >
+              Explore our schools
+            </Link>
           </div>
         </div>
       </section>
@@ -360,17 +361,19 @@ function Home() {
       {/* WEB DEV */}
       {web.enabled && (
         <section className="py-16 sm:py-20">
-          <div className="container-site grid items-center gap-10 overflow-hidden rounded-2xl bg-gradient-brand text-brand-foreground lg:grid-cols-2">
-            <div className="p-8 sm:p-12">
-              <span className="rounded-full bg-primary px-3 py-1 text-sm font-semibold">
-                🔥 {web.badge}
+          <div className="container-site grid items-center gap-10 bg-brand text-brand-foreground lg:grid-cols-2">
+            <div className="py-8 sm:py-12">
+              <span className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">
+                {web.badge}
               </span>
               <h2 className="mt-4 text-3xl font-bold sm:text-4xl">{web.title}</h2>
-              <Button asChild variant="hero" size="lg" className="mt-8">
-                <Link to="/admission" search={{}}>
-                  {web.cta || "Enroll Today"}
-                </Link>
-              </Button>
+              <Link
+                to="/admission"
+                search={{}}
+                className="mt-8 inline-flex items-center gap-2 text-lg font-semibold text-primary underline decoration-primary/50 underline-offset-8"
+              >
+                {web.cta || "Enroll Today"} <ArrowRight className="h-5 w-5" />
+              </Link>
             </div>
             {web.image && (
               <img
@@ -412,7 +415,7 @@ function AnnouncementStrip() {
   if (error)
     return (
       <div
-        className="border-b bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground"
+        className="bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground"
         role="status"
       >
         Current notices are temporarily unavailable. Please check the announcements page later.
@@ -420,7 +423,7 @@ function AnnouncementStrip() {
     );
   if (!data?.length) return null;
   return (
-    <div className="border-b border-white/10 bg-brand-deep text-brand-foreground">
+    <div className="bg-brand-deep text-brand-foreground">
       <div className="container-site flex min-h-12 items-center gap-4 py-2.5">
         <span className="flex shrink-0 items-center gap-2 text-xs font-bold uppercase tracking-wider text-white sm:text-sm">
           <Megaphone className="h-4 w-4" /> Latest notices
@@ -436,7 +439,6 @@ function AnnouncementStrip() {
               to="/announcements"
               className="flex shrink-0 items-center gap-2 text-sm text-white/80 transition hover:text-primary"
             >
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-primary" />
               <span className="max-w-[18rem] truncate">{announcement.title}</span>
             </Link>
           ))}
@@ -477,16 +479,16 @@ function QuickLinks() {
     { to: "/contact", label: "Talk to us", detail: "Get help from admissions", icon: Phone },
   ];
   return (
-    <section className="border-b bg-white py-4 sm:py-5">
+    <section className="bg-white py-6 sm:py-8">
       <div className="container-site grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {links.map(({ to, label, detail, icon: Icon, student }) => (
           <Link
             key={label}
             to={to}
             {...(student ? { search: { course: undefined } } : {})}
-            className="group flex min-h-20 items-center gap-2.5 rounded-xl bg-muted/40 px-3 py-3 transition hover:bg-accent/70 sm:gap-3 sm:px-5"
+            className="group flex min-h-20 items-center gap-3 border-b border-border/60 py-4 transition hover:text-primary sm:px-1"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-primary shadow-sm sm:h-10 sm:w-10">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center text-primary sm:h-10 sm:w-10">
               <Icon className="h-5 w-5" />
             </span>
             <span className="min-w-0">
@@ -500,6 +502,49 @@ function QuickLinks() {
             <ArrowRight className="ml-auto hidden h-4 w-4 shrink-0 text-primary transition-transform group-hover:translate-x-1 sm:block" />
           </Link>
         ))}
+      </div>
+    </section>
+  );
+}
+
+function TaglineReveal() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const [revealed, setRevealed] = useState(false);
+  const words = "Practical learning. Recognised qualifications. A clear path forward.".split(" ");
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setRevealed(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <section ref={sectionRef} className="bg-cream py-16 sm:py-20">
+      <div className="container-site">
+        <p className="max-w-4xl text-balance text-4xl font-semibold leading-tight text-brand sm:text-5xl lg:text-6xl">
+          {words.map((word, index) => (
+            <span
+              key={`${word}-${index}`}
+              className={`mr-2 inline-block transition-[opacity,color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:!opacity-100 motion-reduce:transition-none ${
+                revealed ? "text-brand opacity-100" : "text-brand/25 opacity-25"
+              }`}
+              style={{ transitionDelay: revealed ? `${index * 60}ms` : "0ms" }}
+            >
+              {word}
+            </span>
+          ))}
+        </p>
       </div>
     </section>
   );
@@ -519,7 +564,7 @@ function AcademicsGrid() {
               <Link
                 key={s.id}
                 to={SCHOOL_ROUTES[s.slug] ?? "/academics"}
-                className="group relative block aspect-[3/4] overflow-hidden rounded-xl shadow-card sm:aspect-[4/5]"
+                className="group relative block aspect-[3/4] overflow-hidden sm:aspect-[4/5]"
               >
                 {s.hero_image && (
                   <img
@@ -529,7 +574,7 @@ function AcademicsGrid() {
                     className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
                   />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-brand-deep via-brand-deep/40 to-transparent" />
+                <div className="absolute inset-0 bg-brand-deep/35" />
                 <div className="absolute inset-x-0 bottom-0 p-5 text-brand-foreground">
                   <h3 className="text-lg font-bold">{s.name}</h3>
                   <span className="mt-1 inline-flex items-center gap-1 text-sm text-primary">
@@ -608,7 +653,7 @@ export function ArticleCard({
     <Link
       to="/articles/$slug"
       params={{ slug: a.slug }}
-      className="group overflow-hidden rounded-xl border bg-card shadow-card"
+      className="group overflow-hidden border-b border-border bg-card"
     >
       <div className="aspect-video bg-muted">
         {a.featured_image && (

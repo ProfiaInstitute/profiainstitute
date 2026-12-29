@@ -134,7 +134,7 @@ export function SectionTitle({
   return (
     <div className={cn("mb-10 max-w-2xl", center && "mx-auto text-center")}>
       {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-      <h2 className="mt-2 text-2xl font-bold text-brand sm:text-4xl">{title}</h2>
+      <h2 className="mt-2 text-3xl font-semibold text-brand sm:text-4xl">{title}</h2>
       {subtitle && <p className="mt-3 text-muted-foreground">{subtitle}</p>}
     </div>
   );
@@ -230,7 +230,7 @@ export function CardGridSkeleton({ n = 6 }: { n?: number }) {
   return (
     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: n }).map((_, i) => (
-        <div key={i} className="overflow-hidden rounded-xl border">
+        <div key={i} className="overflow-hidden">
           <Skeleton className="aspect-[4/3] w-full rounded-none" />
           <div className="space-y-2 p-5">
             <Skeleton className="h-5 w-2/3" />
@@ -254,9 +254,9 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-dashed bg-cream/60 px-6 py-12 text-center">
+    <div className="bg-cream/60 px-6 py-12 text-center">
       {icon && (
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-accent text-primary">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center text-primary">
           {icon}
         </div>
       )}
@@ -465,7 +465,7 @@ export function Partners() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Visit ${p.caption ?? p.alt ?? "partner"} website`}
-                className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4"
+                className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4"
               >
                 <img
                   src={p.url}
@@ -505,10 +505,7 @@ export function HomepageMedia() {
         {data.map((item) => {
           const videoUrl = getYouTubeEmbedUrl(item.url);
           return (
-            <figure
-              key={item.id}
-              className="motion-card group overflow-hidden rounded-xl border bg-card shadow-card"
-            >
+            <figure key={item.id} className="motion-card group overflow-hidden bg-card">
               {videoUrl ? (
                 <iframe
                   src={videoUrl}

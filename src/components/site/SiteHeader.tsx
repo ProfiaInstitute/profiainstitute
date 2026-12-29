@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ChevronDown, Menu, Phone, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useGeneral } from "@/lib/site";
 import { InstallAppButton } from "@/components/site/InstallAppButton";
 
@@ -53,7 +52,7 @@ export function SiteHeader() {
           </div>
         </div>
       </div>
-      <div className="border-b border-border/70 bg-background/95 shadow-sm backdrop-blur">
+      <div className="bg-background/95 backdrop-blur">
         <div className="container-site flex h-16 items-center justify-between gap-4 lg:h-[5.5rem]">
           <Link
             to="/"
@@ -82,17 +81,17 @@ export function SiteHeader() {
                 <div key={m.to} className="group relative">
                   <Link
                     to="/academics"
-                    className="flex items-center gap-1 rounded-md px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:text-primary"
+                    className="flex items-center gap-1 px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:text-primary"
                     activeProps={{ className: "text-primary" }}
                   >
                     Academics <ChevronDown className="h-3.5 w-3.5" />
                   </Link>
-                  <div className="invisible absolute left-0 top-full w-64 rounded-lg border bg-popover p-2 opacity-0 shadow-card transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+                  <div className="invisible absolute left-0 top-full w-64 bg-popover p-2 opacity-0 transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
                     {schools.map((s) => (
                       <Link
                         key={s.to}
                         to={s.to}
-                        className="block rounded-md px-3 py-2 text-sm hover:bg-accent hover:text-brand"
+                        className="block px-3 py-2 text-sm hover:bg-accent hover:text-brand"
                       >
                         {s.label}
                       </Link>
@@ -103,7 +102,7 @@ export function SiteHeader() {
                 <Link
                   key={m.to}
                   to={m.to}
-                  className="rounded-md px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:text-primary"
+                  className="px-3 py-2 text-sm font-semibold text-foreground transition-colors hover:text-primary"
                   activeProps={{ className: "text-primary" }}
                   activeOptions={{ exact: m.to === "/" }}
                 >
@@ -114,13 +113,15 @@ export function SiteHeader() {
           </nav>
           <div className="flex items-center gap-2">
             <InstallAppButton />
-            <Button asChild variant="hero" className="px-4 sm:px-6">
-              <Link to="/admission" search={{}}>
-                Apply Now
-              </Link>
-            </Button>
+            <Link
+              to="/admission"
+              search={{}}
+              className="hidden text-sm font-semibold text-brand underline decoration-brand/40 underline-offset-8 hover:text-primary sm:inline"
+            >
+              Apply Now
+            </Link>
             <button
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md border lg:hidden"
+              className="inline-flex h-10 w-10 items-center justify-center text-brand lg:hidden"
               onClick={() => setOpen(!open)}
               aria-label={open ? "Close menu" : "Open menu"}
               aria-expanded={open}
@@ -130,24 +131,21 @@ export function SiteHeader() {
           </div>
         </div>
         {open && (
-          <nav
-            className="max-h-[75vh] overflow-y-auto border-t bg-background lg:hidden"
-            aria-label="Mobile"
-          >
+          <nav className="max-h-[75vh] overflow-y-auto bg-background lg:hidden" aria-label="Mobile">
             <div className="container-site py-3">
               {main.map((m) => (
                 <div key={m.to}>
                   <Link
                     to={m.to}
                     onClick={() => setOpen(false)}
-                    className="block rounded-md px-3 py-3 text-base font-semibold hover:bg-accent"
+                    className="block px-3 py-3 text-base font-semibold hover:bg-accent"
                     activeProps={{ className: "text-primary" }}
                     activeOptions={{ exact: true }}
                   >
                     {m.label}
                   </Link>
                   {m.to === "/academics" && (
-                    <div className="ml-3 border-l pl-3">
+                    <div className="ml-3">
                       {schools.map((s) => (
                         <Link
                           key={s.to}
@@ -162,17 +160,23 @@ export function SiteHeader() {
                   )}
                 </div>
               ))}
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-3">
-                <Button asChild variant="outline">
-                  <Link to="/student" search={{ course: undefined }} onClick={() => setOpen(false)}>
-                    Student portal
-                  </Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link to="/application-status" search={{}} onClick={() => setOpen(false)}>
-                    Track application
-                  </Link>
-                </Button>
+              <div className="mt-3 grid grid-cols-2 gap-6 border-t border-border pt-3">
+                <Link
+                  to="/student"
+                  search={{ course: undefined }}
+                  onClick={() => setOpen(false)}
+                  className="font-semibold text-brand underline decoration-brand/40 underline-offset-8"
+                >
+                  Student portal
+                </Link>
+                <Link
+                  to="/application-status"
+                  search={{}}
+                  onClick={() => setOpen(false)}
+                  className="font-semibold text-brand underline decoration-brand/40 underline-offset-8"
+                >
+                  Track application
+                </Link>
               </div>
             </div>
           </nav>

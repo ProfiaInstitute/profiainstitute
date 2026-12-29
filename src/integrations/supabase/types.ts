@@ -374,6 +374,36 @@ export type Database = {
           },
         ];
       };
+      admission_fee_payments: TableShape<
+        {
+          amount: number;
+          application_id: string;
+          created_at: string;
+          id: string;
+          paid_at: string | null;
+          payer_phone: string;
+          provider_checkout_id: string | null;
+          provider_reference: string | null;
+          raw: Json;
+          reference: string;
+          status: string;
+          updated_at: string;
+        },
+        {
+          amount?: number;
+          application_id: string;
+          created_at?: string;
+          id?: string;
+          paid_at?: string | null;
+          payer_phone: string;
+          provider_checkout_id?: string | null;
+          provider_reference?: string | null;
+          raw?: Json;
+          reference: string;
+          status?: string;
+          updated_at?: string;
+        }
+      >;
       application_unit_selections: TableShape<
         { application_id: string; created_at: string; unit_id: string },
         { application_id: string; created_at?: string; unit_id: string },
@@ -2885,6 +2915,102 @@ export type Database = {
           user_id?: string | null;
         }
       >;
+      hr_payroll_periods: TableShape<
+        {
+          approved_at: string | null;
+          approved_by: string | null;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          name: string;
+          notes: string | null;
+          paid_at: string | null;
+          payslip_generated_at: string | null;
+          payslip_published_at: string | null;
+          pay_date: string;
+          period_end: string;
+          period_start: string;
+          status: string;
+          updated_at: string;
+        },
+        {
+          approved_at?: string | null;
+          approved_by?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          name: string;
+          notes?: string | null;
+          paid_at?: string | null;
+          payslip_generated_at?: string | null;
+          payslip_published_at?: string | null;
+          pay_date: string;
+          period_end: string;
+          period_start: string;
+          status?: string;
+          updated_at?: string;
+        }
+      >;
+      hr_payroll_entries: TableShape<
+        {
+          allowances: number;
+          basic_salary: number;
+          bonuses: number;
+          created_at: string;
+          created_by: string | null;
+          employee_id: string;
+          gross_pay: number;
+          id: string;
+          net_pay: number;
+          notes: string | null;
+          other_deductions: number;
+          overtime: number;
+          payment_reference: string | null;
+          period_id: string;
+          status: string;
+          tax: number;
+          updated_at: string;
+        },
+        {
+          allowances?: number;
+          basic_salary?: number;
+          bonuses?: number;
+          created_at?: string;
+          created_by?: string | null;
+          employee_id: string;
+          id?: string;
+          notes?: string | null;
+          other_deductions?: number;
+          overtime?: number;
+          payment_reference?: string | null;
+          period_id: string;
+          status?: string;
+          tax?: number;
+          updated_at?: string;
+        }
+      >;
+      hr_payslip_documents: TableShape<
+        {
+          created_at: string;
+          created_by: string | null;
+          employee_id: string;
+          file_name: string;
+          file_path: string;
+          generated_at: string;
+          id: string;
+          period_id: string;
+        },
+        {
+          created_at?: string;
+          created_by?: string | null;
+          employee_id: string;
+          file_name: string;
+          file_path: string;
+          generated_at?: string;
+          id?: string;
+          period_id: string;
+        }
+      >;
       hr_documents: TableShape<
         {
           created_at: string;
@@ -3266,6 +3392,10 @@ export type Database = {
         Returns: Json;
       };
       get_system_health_report: {
+        Args: never;
+        Returns: Json;
+      };
+      get_admin_report: {
         Args: never;
         Returns: Json;
       };

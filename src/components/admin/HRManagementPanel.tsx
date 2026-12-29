@@ -13,6 +13,7 @@ import {
   Star,
   UserRound,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Tables } from "@/integrations/supabase/types";
+import { HRPayrollPanel } from "@/components/admin/HRPayrollPanel";
 
 type Employee = Tables<"hr_employees">;
 type StaffDirectoryEntry = Database["public"]["Functions"]["list_staff"]["Returns"][number];
@@ -209,6 +211,10 @@ export function HRManagementPanel({ userId }: { userId: string }) {
             <GraduationCap className="mr-2 h-4 w-4" />
             Training
           </TabsTrigger>
+          <TabsTrigger value="payroll">
+            <Wallet className="mr-2 h-4 w-4" />
+            Payroll
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="employees">
@@ -250,6 +256,9 @@ export function HRManagementPanel({ userId }: { userId: string }) {
         </TabsContent>
         <TabsContent value="training">
           <TrainingPanel employees={employees} />
+        </TabsContent>
+        <TabsContent value="payroll">
+          <HRPayrollPanel employees={employees} staffDirectory={staffDirectory} userId={userId} />
         </TabsContent>
       </Tabs>
     </div>

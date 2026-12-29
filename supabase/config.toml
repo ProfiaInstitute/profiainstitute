@@ -5,7 +5,7 @@ jwt_expiry = 300
 
 [auth.sessions]
 timebox = "1440h"
-inactivity_timeout = "1440h"
+inactivity_timeout = "30m"
 
 [functions.mpesa-c2b-validation]
 verify_jwt = false
@@ -23,6 +23,12 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.create-holiday-payment]
+verify_jwt = false
+
+[functions.create-admission-payment]
+verify_jwt = false
+
+[functions.admission-payment-callback]
 verify_jwt = false
 
 [functions.manage-payhero-settings]
