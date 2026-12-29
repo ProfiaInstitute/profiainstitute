@@ -25,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Tables } from "@/integrations/supabase/types";
 import { HRPayrollPanel } from "@/components/admin/HRPayrollPanel";
+import { HROrganogram } from "@/components/admin/HROrganogram";
 
 type Employee = Tables<"hr_employees">;
 type StaffDirectoryEntry = Database["public"]["Functions"]["list_staff"]["Returns"][number];
@@ -228,7 +229,7 @@ export function HRManagementPanel({ userId }: { userId: string }) {
           />
         </TabsContent>
         <TabsContent value="leadership">
-          <LeadershipPanel
+          <HROrganogram
             employees={employees}
             loading={employeeQuery.isLoading}
             error={employeeQuery.error}
@@ -537,56 +538,6 @@ function EmployeesPanel({
         <p role="alert" className="text-sm text-destructive">
           Could not load staff account details: {directoryError.message}
         </p>
-      )}
-    </HrSection>
-  );
-}
-
-function LeadershipPanel({
-  employees,
-  loading,
-  error,
-}: {
-  employees: Employee[];
-  loading: boolean;
-  error: Error | null;
-}) {
-  const leaders = employees.filter(
-    (employee) => employee.is_leadership && employee.status !== "exited",
-  );
-  return (
-    <HrSection
-      title="School leadership and reporting lines"
-      description="Configure the principal, directors, deans, and other leaders in employee records. Reporting relationships are checked to prevent cycles."
-      icon={<Network className="h-5 w-5" />}
-    >
-      <QueryNotice
-        loading={loading}
-        error={error}
-        empty={!loading && !error && leaders.length === 0}
-      />
-      {leaders.length > 0 && (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {leaders.map((leader) => {
-            const manager = employees.find(
-              (employee) => employee.id === leader.manager_employee_id,
-            );
-            return (
-              <article key={leader.id} className="rounded-lg border border-border p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-semibold">{employeeName(leader)}</p>
-                    <p className="text-sm text-primary">{leader.job_title}</p>
-                  </div>
-                  <Badge variant="outline">{leader.department}</Badge>
-                </div>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Reports to: {manager ? employeeName(manager) : "Board / not assigned"}
-                </p>
-              </article>
-            );
-          })}
-        </div>
       )}
     </HrSection>
   );
