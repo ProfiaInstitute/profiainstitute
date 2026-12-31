@@ -1,5 +1,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
+import {
+  hashMobileSasaPhone,
+  MobileSasaSendError,
+  normalizeMobileSasaPhone,
+  sendMobileSasaSms,
+} from "../_shared/mobilesasa.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type StaffMfaClient = ReturnType<typeof createClient<any>>;
@@ -24,7 +30,7 @@ Deno.serve(async (request: Request) => {
   const accessToken = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!accessToken) return json({ error: "Sign in to verify your staff account." }, 401);
 
-  let body: { action?: unknown; code?: unknown };
+  let body: { action?: unknown; channel?: unknown; code?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -67,26 +73,64 @@ Deno.serve(async (request: Request) => {
   }
 
   if (body.action === "send") {
-    const email = authData.user.email?.trim().toLowerCase();
-    if (!email || !authData.user.email_confirmed_at) {
-      return json(
-        { error: "A verified email address is required. Contact an administrator for help." },
-        403,
-      );
+    if (body.channel !== "email" && body.channel !== "sms") {
+      return json({ error: "Choose email or SMS to receive your verification code." }, 400);
     }
 
-    const resendApiKey = Deno.env.get("RESEND_API_KEY");
-    const sender = Deno.env.get("SCHOOL_EMAIL_FROM");
-    if (!resendApiKey || !sender) {
-      console.error("Staff email MFA requires RESEND_API_KEY and SCHOOL_EMAIL_FROM.");
-      return json({ error: "Email verification is not configured." }, 500);
+    const channel = body.channel;
+    let delivery:
+      | { channel: "email"; address: string; destinationHint: string }
+      | { channel: "sms"; phone: string; destinationHint: string };
+    if (channel === "email") {
+      const email = authData.user.email?.trim().toLowerCase();
+      if (!email || !authData.user.email_confirmed_at) {
+        return json(
+          { error: "A verified email address is required. Contact an administrator for help." },
+          403,
+        );
+      }
+      if (!Deno.env.get("RESEND_API_KEY") || !Deno.env.get("SCHOOL_EMAIL_FROM")) {
+        console.error("Staff email MFA requires RESEND_API_KEY and SCHOOL_EMAIL_FROM.");
+        return json({ error: "Email verification is not configured." }, 500);
+      }
+      delivery = { channel, address: email, destinationHint: maskEmail(email) };
+    } else {
+      const { data: profile, error: profileError } = await client
+        .from("profiles")
+        .select("phone")
+        .eq("id", userId)
+        .maybeSingle();
+      if (profileError) {
+        console.error("Could not load the staff mobile number for MFA:", profileError.message);
+        return json({ error: "Could not load the staff mobile number for verification." }, 500);
+      }
+      let mobile: string;
+      try {
+        mobile = normalizeMobileSasaPhone(profile?.phone ?? "");
+      } catch {
+        return json(
+          { error: "Add a valid staff mobile number in your profile before requesting a code." },
+          403,
+        );
+      }
+      if (!Deno.env.get("MOBILESASA_API_TOKEN") || !Deno.env.get("MOBILESASA_SENDER_ID")) {
+        console.error("Staff MFA requires Mobile Sasa API token and sender ID secrets.");
+        return json({ error: "SMS verification is not configured." }, 503);
+      }
+      delivery = { channel, phone: mobile, destinationHint: maskPhone(mobile) };
     }
 
     const code = createVerificationCode();
-    const codeHash = await hashCode(serviceRoleKey, userId, sessionId, code);
+    const codeHash = await hashCode(serviceRoleKey, userId, sessionId, channel, code);
     const { data: challengeId, error: createError } = await client.rpc(
-      "create_staff_email_mfa_challenge",
-      { _user_id: userId, _session_id: sessionId, _code_hash: codeHash },
+      "create_staff_login_mfa_challenge",
+      {
+        _user_id: userId,
+        _session_id: sessionId,
+        _channel: channel,
+        _code_hash: codeHash,
+        _sms_phone: delivery.channel === "sms" ? delivery.phone : null,
+      },
     );
     if (createError) {
       const rateLimited = /rate limit|wait before/i.test(createError.message);
@@ -94,74 +138,145 @@ Deno.serve(async (request: Request) => {
         {
           error: rateLimited
             ? createError.message
-            : "Could not start email verification. Please try again.",
+            : "Could not start verification. Please try again.",
         },
         rateLimited ? 429 : 500,
       );
     }
     if (typeof challengeId !== "string") {
-      console.error("The staff email MFA challenge was not created.");
-      return json({ error: "Could not start email verification. Please try again." }, 500);
+      console.error("The staff login MFA challenge was not created.");
+      return json({ error: "Could not start verification. Please try again." }, 500);
     }
 
-    let response: Response;
+    if (delivery.channel === "email") {
+      const resendApiKey = Deno.env.get("RESEND_API_KEY");
+      const sender = Deno.env.get("SCHOOL_EMAIL_FROM");
+      if (!resendApiKey || !sender) {
+        await cancelChallenge(client, challengeId);
+        console.error("Staff email MFA configuration changed while sending.");
+        return json({ error: "Email verification is not configured." }, 500);
+      }
+      let response: Response;
+      try {
+        response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+            "Idempotency-Key": challengeId,
+          },
+          body: JSON.stringify({
+            from: sender,
+            to: [delivery.address],
+            subject: "Your Profia Institute sign-in verification code",
+            text: [
+              "A verification code was requested for your Profia Institute staff account.",
+              "",
+              `Your sign-in code is: ${code}`,
+              "",
+              "This code expires in 10 minutes and can only be used once.",
+              "If you did not request this code, you can ignore this email.",
+            ].join("\n"),
+            html: renderEmail(code),
+          }),
+        });
+      } catch (error) {
+        await cancelChallenge(client, challengeId);
+        console.error(
+          "Could not contact the email provider for staff verification:",
+          error instanceof Error ? error.message : String(error),
+        );
+        return json({ error: "Could not send the verification email. Please try again." }, 502);
+      }
+      if (!response.ok) {
+        await cancelChallenge(client, challengeId);
+        console.error("The email provider rejected a staff verification message:", response.status);
+        return json({ error: "Could not send the verification email. Please try again." }, 502);
+      }
+      return json({ success: true, channel, destination_hint: delivery.destinationHint }, 200);
+    }
+
+    const smsTrackingId = `${challengeId}-staff-mfa`;
+    const recipientHash = await hashMobileSasaPhone(delivery.phone);
+    const { error: smsLogError } = await client.from("sms_delivery_logs").insert({
+      tracking_id: smsTrackingId,
+      recipient_hash: recipientHash,
+      category: "staff_mfa",
+      status: "queued",
+    });
+    if (smsLogError) {
+      await cancelChallenge(client, challengeId);
+      console.error("Could not record staff SMS verification:", smsLogError.message);
+      return json({ error: "Could not start SMS verification. Please try again." }, 500);
+    }
+
+    let smsMessageId: string;
+    let smsCost: number;
     try {
-      response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json",
-          "Idempotency-Key": challengeId,
-        },
-        body: JSON.stringify({
-          from: sender,
-          to: [email],
-          subject: "Your Profia Institute sign-in verification code",
-          text: [
-            "A sign-in verification code was requested for your Profia Institute staff account.",
-            "",
-            `Your one-time code is: ${code}`,
-            "",
-            "This code expires in 10 minutes and can only be used once.",
-            "If you did not request this code, you can ignore this email.",
-          ].join("\n"),
-          html: renderEmail(code),
-        }),
+      const sms = await sendMobileSasaSms({
+        phone: delivery.phone,
+        message: `Profia Institute staff sign-in code: ${code}. Expires in 10 minutes. Do not share this code.`,
+        trackingId: smsTrackingId,
+        callbackUrl: Deno.env.get("MOBILESASA_DLR_CALLBACK_URL") ?? undefined,
       });
+      smsMessageId = sms.messageId;
+      smsCost = sms.cost;
     } catch (error) {
       await cancelChallenge(client, challengeId);
+      const uncertain = error instanceof MobileSasaSendError && error.uncertain;
+      await client
+        .from("sms_delivery_logs")
+        .update({ status: uncertain ? "uncertain" : "failed" })
+        .eq("tracking_id", smsTrackingId);
       console.error(
-        "Could not contact the email provider for staff verification:",
+        "Could not send staff SMS verification:",
         error instanceof Error ? error.message : String(error),
       );
-      return json({ error: "Could not send the verification email. Please try again." }, 502);
+      return json(
+        {
+          error: uncertain
+            ? "SMS delivery is uncertain. The code was invalidated; check delivery reports before requesting another."
+            : "Could not send the SMS verification code. Please check the Mobile Sasa sender configuration or try again.",
+        },
+        502,
+      );
     }
-
-    if (!response.ok) {
+    const { error: smsLogUpdateError } = await client
+      .from("sms_delivery_logs")
+      .update({
+        provider_reference: smsMessageId,
+        sms_parts: smsCost,
+      })
+      .eq("tracking_id", smsTrackingId);
+    if (smsLogUpdateError) {
       await cancelChallenge(client, challengeId);
-      console.error("The email provider rejected a staff verification message:", response.status);
-      return json({ error: "Could not send the verification email. Please try again." }, 502);
+      console.error("Could not update staff SMS verification audit:", smsLogUpdateError.message);
+      return json({ error: "Could not record SMS delivery. Please request a new code." }, 500);
     }
-
-    return json({ success: true, email_hint: maskEmail(email) }, 200);
+    return json({ success: true, channel, destination_hint: delivery.destinationHint }, 200);
   }
 
+  if (body.channel !== "email" && body.channel !== "sms") {
+    return json({ error: "Choose the channel used to send your verification code." }, 400);
+  }
+  const channel = body.channel;
   const code = typeof body.code === "string" ? body.code.trim() : "";
   if (!/^\d{6}$/.test(code)) {
-    return json({ error: "Enter the 6-digit code from your email." }, 400);
+    return json({ error: "Enter the 6-digit verification code." }, 400);
   }
-  const codeHash = await hashCode(serviceRoleKey, userId, sessionId, code);
-  const { data: verified, error: verifyError } = await client.rpc("verify_staff_email_mfa_code", {
+  const codeHash = await hashCode(serviceRoleKey, userId, sessionId, channel, code);
+  const { data: verified, error: verifyError } = await client.rpc("verify_staff_login_mfa_code", {
     _user_id: userId,
     _session_id: sessionId,
+    _channel: channel,
     _code_hash: codeHash,
   });
   if (verifyError) {
-    console.error("Could not verify the staff email code:", verifyError.message);
+    console.error("Could not verify the selected staff MFA code:", verifyError.message);
     return json({ error: "Could not verify the code. Request a new one and try again." }, 500);
   }
   if (verified !== true) {
-    return json({ error: "That code is invalid, expired, or has already been used." }, 400);
+    return json({ error: "The code is invalid, expired, or already used." }, 400);
   }
   return json({ success: true }, 200);
 });
@@ -172,7 +287,13 @@ function createVerificationCode() {
   return ((value[0] ?? 0) % 1_000_000).toString().padStart(6, "0");
 }
 
-async function hashCode(key: string, userId: string, sessionId: string, code: string) {
+async function hashCode(
+  key: string,
+  userId: string,
+  sessionId: string,
+  channel: "email" | "sms",
+  code: string,
+) {
   const hmacKey = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(key),
@@ -183,7 +304,7 @@ async function hashCode(key: string, userId: string, sessionId: string, code: st
   const signature = await crypto.subtle.sign(
     "HMAC",
     hmacKey,
-    new TextEncoder().encode(`${userId}:${sessionId}:${code}`),
+    new TextEncoder().encode(`${userId}:${sessionId}:${channel}:${code}`),
   );
   return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join(
     "",
@@ -201,6 +322,10 @@ function maskEmail(email: string) {
   const [name, domain] = email.split("@");
   if (!name || !domain) return "your verified email";
   return `${name.slice(0, 1)}${"*".repeat(Math.max(2, name.length - 1))}@${domain}`;
+}
+
+function maskPhone(phone: string) {
+  return `+${phone.slice(0, 3)}${"*".repeat(Math.max(4, phone.length - 7))}${phone.slice(-4)}`;
 }
 
 function renderEmail(code: string) {

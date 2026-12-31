@@ -5,32 +5,27 @@
   display: grid;
   place-items: center;
   overflow: hidden;
+  background: transparent;
   pointer-events: none;
   animation: page-load-splash-out 0.52s ease-out forwards;
 }
 
+.page-load-overlay--portal {
+  animation: page-load-splash-out-portal 2.4s ease-in-out forwards;
+}
+
 .page-load-brand {
   position: relative;
+  line-height: 0;
 }
 
 .page-load-logo {
-  width: min(216px, 52vw);
+  width: min(230px, 56vw);
   height: auto;
-  filter: drop-shadow(0 10px 24px oklch(0.27 0.1 20 / 0.14));
-  animation: page-load-logo-pop 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.page-load-badge {
-  position: absolute;
-  top: -0.5rem;
-  right: -0.75rem;
-  width: 2.75rem;
-  height: 2.75rem;
-  border: 2px solid white;
-  border-radius: 9999px;
-  background: white;
-  padding: 0.25rem;
-  box-shadow: 0 6px 20px oklch(0.27 0.1 20 / 0.2);
+  filter: drop-shadow(0 8px 22px oklch(0.27 0.1 20 / 0.12));
+  animation:
+    page-load-logo-pop 0.72s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    page-load-logo-breathe 1.2s ease-in-out 0.72s both;
 }
 
 @keyframes page-load-logo-pop {
@@ -46,11 +41,31 @@
 
 @keyframes page-load-splash-out {
   0%,
-  52% {
+  60% {
     opacity: 1;
   }
   100% {
     opacity: 0;
+  }
+}
+
+@keyframes page-load-splash-out-portal {
+  0%,
+  68% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes page-load-logo-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025);
   }
 }
 
@@ -61,5 +76,9 @@
 
   .page-load-logo {
     animation: none;
+  }
+
+  .page-load-overlay--portal {
+    animation: page-load-splash-out-portal 2.4s steps(1, end) forwards;
   }
 }

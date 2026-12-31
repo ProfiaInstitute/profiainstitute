@@ -16,13 +16,14 @@ const logoUrl = `${siteUrl}/images/logo.png`;
 
 type Audience = "students" | "staff" | "custom";
 type Recipient = { id: string; email: string; name: string };
-type EmailTheme = "school" | "christmas";
+type EmailTheme = "school";
 type ProviderEmail = {
   from: string;
   to: string[];
   subject: string;
   text: string;
   html: string;
+  attachments?: { filename: string; content: string }[];
 };
 type DeliveryError = { email: string; message: string };
 type DeliveryResult = {
@@ -144,12 +145,13 @@ async function handleRequest(request: Request) {
   }
 
   const themeValue = body["theme"] ?? "school";
-  if (themeValue !== "school" && themeValue !== "christmas") {
+  if (themeValue !== "school") {
     throw new RequestError("Choose a supported email theme.", 400);
   }
   const theme: EmailTheme = themeValue;
   const subject = typeof body["subject"] === "string" ? body["subject"].trim() : "";
   const message = typeof body["message"] === "string" ? body["message"] : "";
+  const attachments = parseAttachments(body["attachments"]);
   validateCampaignContent(subject, message, selectedRecipients);
 
   const apiKey = Deno.env.get("RESEND_API_KEY");
@@ -169,6 +171,7 @@ async function handleRequest(request: Request) {
     audience,
     subject,
     selectedRecipients.length,
+    message,
   );
   const delivery = await deliverCampaign(
     apiKey,
@@ -177,6 +180,7 @@ async function handleRequest(request: Request) {
     message,
     selectedRecipients,
     theme,
+    attachments,
   );
   const auditWarning = await completeCampaignAudit(
     supabase,
@@ -185,6 +189,7 @@ async function handleRequest(request: Request) {
     subject,
     selectedRecipients.length,
     delivery,
+    message,
   );
 
   return json(
@@ -417,6 +422,7 @@ async function createCampaignAudit(
   audience: Audience,
   subject: string,
   recipientCount: number,
+  message: string,
 ) {
   const { data, error } = await supabase
     .from("audit_logs")
@@ -431,6 +437,7 @@ async function createCampaignAudit(
         failed_count: 0,
         uncertain_count: 0,
         subject,
+        message,
         status: "pending",
       },
     })
@@ -453,6 +460,7 @@ async function deliverCampaign(
   message: string,
   recipients: Recipient[],
   theme: EmailTheme,
+  attachments: { filename: string; content: string }[],
 ): Promise<DeliveryResult> {
   const result: DeliveryResult = { accepted: 0, failed: 0, uncertain: 0, errors: [] };
 
@@ -472,6 +480,7 @@ async function deliverCampaign(
           brandedEmailText(personalizedMessage),
           theme,
         ),
+        ...(attachments.length ? { attachments } : {}),
       };
     });
 
@@ -597,6 +606,7 @@ async function completeCampaignAudit(
   subject: string,
   recipientCount: number,
   delivery: DeliveryResult,
+  message: string,
 ) {
   const status =
     delivery.uncertain > 0
@@ -616,6 +626,7 @@ async function completeCampaignAudit(
         failed_count: delivery.failed,
         uncertain_count: delivery.uncertain,
         subject,
+        message,
         status,
       },
     })
@@ -831,23 +842,6 @@ function brandedEmailText(message: string) {
 
 function wrapBrandedEmailHtml(subject: string, contentHtml: string, theme: EmailTheme = "school") {
   const safeSubject = escapeEmailHtml(subject);
-  const seasonalBanner =
-    theme === "christmas"
-      ? `<tr><td style="padding:0">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-            <tr>
-              <td width="33%" height="6" bgcolor="#a52d3a" style="font-size:0;line-height:0">&nbsp;</td>
-              <td width="34%" height="6" bgcolor="#d9a441" style="font-size:0;line-height:0">&nbsp;</td>
-              <td width="33%" height="6" bgcolor="#1f5b46" style="font-size:0;line-height:0">&nbsp;</td>
-            </tr>
-            <tr><td colspan="3" align="center" bgcolor="#1f5b46" style="padding:18px 24px 20px;color:#fff">
-              <p style="margin:0;color:#f2d48a;font-size:12px;line-height:18px;font-weight:700;letter-spacing:2px">&#10052; &nbsp; SEASON'S GREETINGS &nbsp; &#10052;</p>
-              <p style="margin:8px 0 0;color:#fff;font-size:20px;line-height:26px;font-weight:700">Merry Christmas &amp; Happy New Year</p>
-              <p style="margin:5px 0 0;color:#f7eee2;font-size:13px;line-height:20px">With warm wishes for 2027</p>
-            </td></tr>
-          </table>
-        </td></tr>`
-      : "";
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -865,7 +859,6 @@ function wrapBrandedEmailHtml(subject: string, contentHtml: string, theme: Email
             <a href="${siteUrl}" style="text-decoration:none"><img src="${logoUrl}" width="150" alt="Profia Institute" style="display:block;width:150px;height:auto;border:0"></a>
             <p style="margin:10px 0 0;color:#680915;font-size:11px;line-height:16px;font-weight:700;letter-spacing:1.5px">INSTITUTE OF PROFESSIONALS · HOMA BAY</p>
           </td></tr>
-          ${seasonalBanner}
           <tr><td style="padding:32px 32px 36px">
             <h1 style="margin:0 0 20px;color:#680915;font-size:24px;line-height:1.3">${safeSubject}</h1>
             ${contentHtml}
@@ -891,6 +884,35 @@ function escapeEmailHtml(value: string) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseAttachments(input: unknown) {
+  if (input === undefined || input === null) return [];
+  if (!Array.isArray(input) || input.length > 5) {
+    throw new RequestError("Attach no more than 5 documents.", 400);
+  }
+  let totalBytes = 0;
+  const attachments: { filename: string; content: string }[] = [];
+  for (const candidate of input) {
+    if (!isRecord(candidate)) throw new RequestError("Invalid email attachment.", 400);
+    const filename =
+      typeof candidate["filename"] === "string" ? candidate["filename"].trim().slice(0, 255) : "";
+    const content = typeof candidate["content"] === "string" ? candidate["content"].trim() : "";
+    if (!filename || !content) throw new RequestError("Invalid email attachment.", 400);
+    if (!/^[^<>:"/\\\\|?*\x00-\x1F]+$/.test(filename)) {
+      throw new RequestError("Attachment filename contains unsupported characters.", 400);
+    }
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(content)) {
+      throw new RequestError("Attachment content must use base64 encoding.", 400);
+    }
+    const bytes = Math.floor((content.length * 3) / 4);
+    totalBytes += bytes;
+    if (totalBytes > 15 * 1024 * 1024) {
+      throw new RequestError("Attachments must total no more than 15 MB.", 400);
+    }
+    attachments.push({ filename, content });
+  }
+  return attachments;
 }
 
 function json(body: unknown, status: number) {

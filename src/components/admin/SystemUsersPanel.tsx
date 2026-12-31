@@ -406,7 +406,8 @@ export function SystemUsersPanel() {
                     <h4 className="text-sm font-semibold">Permission controls</h4>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Each checked role grants its listed feature bundle and database permissions.
-                      Changes are MFA-verified and audited. Your own roles are protected here.
+                      Only the System Owner can assign or remove roles. Owner role operations are
+                      excluded from System Auditor-visible activity. Your own roles are protected.
                     </p>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -467,8 +468,9 @@ export function SystemUsersPanel() {
                       : "View account"}
                   </Button>
                   <p className="text-xs text-muted-foreground">
-                    Direct, read-only account inspection; no user approval or sign-in as that user
-                    is involved. Each view is audited.
+                    Direct, read-only owner emergency account inspection; no sign-in as or account
+                    takeover of the target user. Owner inspections are not exposed to System
+                    Auditors.
                   </p>
                   {accountSnapshotMutation.isError &&
                     accountSnapshotMutation.variables === user.userId && (

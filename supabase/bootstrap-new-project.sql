@@ -2237,7 +2237,7 @@ values (
   'profile-photos',
   'profile-photos',
   false,
-  3145728,
+  5242880,
   array['image/jpeg', 'image/png', 'image/webp']::text[]
 )
 on conflict (id) do update

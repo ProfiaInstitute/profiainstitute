@@ -20,6 +20,7 @@ type YearDraft = {
 type TermDraft = {
   academicYearId: string;
   name: string;
+  semesterNumber: string;
   startsOn: string;
   endsOn: string;
   isCurrent: boolean;
@@ -29,6 +30,7 @@ const emptyYear: YearDraft = { name: "", startsOn: "", endsOn: "", isCurrent: fa
 const emptyTerm: TermDraft = {
   academicYearId: "",
   name: "",
+  semesterNumber: "",
   startsOn: "",
   endsOn: "",
   isCurrent: false,
@@ -50,7 +52,7 @@ export function AcademicCalendarPanel() {
   const calendarQuery = useQuery({
     queryKey: ["admin", "academic-calendar"],
     queryFn: async () => {
-      const [years, terms] = await Promise.all([
+      const [years, terms, registrations] = await Promise.all([
         supabase
           .from("academic_years")
           .select("id,name,is_current,starts_on,ends_on")
@@ -58,13 +60,15 @@ export function AcademicCalendarPanel() {
         supabase
           .from("academic_terms")
           .select(
-            "id,academic_year_id,name,starts_on,ends_on,is_current,created_by,created_at,updated_at",
+            "id,academic_year_id,name,semester_number,starts_on,ends_on,is_current,created_by,created_at,updated_at",
           )
           .order("starts_on", { ascending: false }),
+        supabase.rpc("get_academic_term_registration_counts"),
       ]);
       if (years.error) throw years.error;
       if (terms.error) throw terms.error;
-      return { years: years.data, terms: terms.data };
+      if (registrations.error) throw registrations.error;
+      return { years: years.data, terms: terms.data, registrationCounts: registrations.data };
     },
   });
 
@@ -106,10 +110,11 @@ export function AcademicCalendarPanel() {
     if (
       !termDraft.academicYearId ||
       !termDraft.name.trim() ||
+      !termDraft.semesterNumber ||
       !termDraft.startsOn ||
       !termDraft.endsOn
     ) {
-      toast.error("Choose an academic year and enter the term name and dates.");
+      toast.error("Choose an academic year, semester, term name, and dates.");
       return;
     }
     if (termDraft.endsOn < termDraft.startsOn) {
@@ -117,13 +122,14 @@ export function AcademicCalendarPanel() {
       return;
     }
     setSavingTerm(true);
-    const { error } = await supabase.rpc("save_academic_term", {
+    const { error } = await supabase.rpc("save_academic_term_with_semester", {
       _term_id: editingTermId,
       _academic_year_id: termDraft.academicYearId,
       _name: termDraft.name.trim(),
       _starts_on: termDraft.startsOn,
       _ends_on: termDraft.endsOn,
       _is_current: termDraft.isCurrent,
+      _semester_number: Number(termDraft.semesterNumber),
     });
     setSavingTerm(false);
     if (error) {
@@ -153,6 +159,7 @@ export function AcademicCalendarPanel() {
     setTermDraft({
       academicYearId: term.academic_year_id,
       name: term.name,
+      semesterNumber: term.semester_number?.toString() ?? "",
       startsOn: term.starts_on,
       endsOn: term.ends_on,
       isCurrent: term.is_current,
@@ -183,6 +190,12 @@ export function AcademicCalendarPanel() {
 
   const years = calendarQuery.data?.years ?? [];
   const terms = calendarQuery.data?.terms ?? [];
+  const registrationCounts = new Map(
+    (calendarQuery.data?.registrationCounts ?? []).map((row) => [
+      row.academic_term_id,
+      row.registration_count,
+    ]),
+  );
   const yearNameById = new Map(years.map((year) => [year.id, year.name]));
   if (!canManage) {
     return (
@@ -320,7 +333,23 @@ export function AcademicCalendarPanel() {
             </select>
           </label>
           <label className="block space-y-1.5 text-sm font-medium">
-            Semester / term name
+            Registration semester
+            <select
+              className="h-10 w-full rounded-md border border-input bg-background px-3"
+              required
+              value={termDraft.semesterNumber}
+              onChange={(event) =>
+                setTermDraft((current) => ({ ...current, semesterNumber: event.target.value }))
+              }
+            >
+              <option value="">Select a semester</option>
+              <option value="1">Semester 1 (First)</option>
+              <option value="2">Semester 2 (Second)</option>
+              <option value="3">Semester 3 (Third)</option>
+            </select>
+          </label>
+          <label className="block space-y-1.5 text-sm font-medium">
+            Calendar term name
             <Input
               required
               maxLength={80}
@@ -440,9 +469,13 @@ export function AcademicCalendarPanel() {
                   <p className="font-medium">
                     {term.name} · {yearNameById.get(term.academic_year_id) ?? "Academic year"}{" "}
                     {term.is_current && <Badge variant="secondary">Current</Badge>}
+                    {term.semester_number && (
+                      <Badge variant="outline">Semester {term.semester_number}</Badge>
+                    )}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {term.starts_on} – {term.ends_on}
+                    {term.starts_on} – {term.ends_on} · {registrationCounts.get(term.id) ?? 0}{" "}
+                    student registrations
                   </p>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => editTerm(term)}>

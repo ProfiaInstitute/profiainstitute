@@ -1,8 +1,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  hashMobileSasaPhone,
+  MobileSasaSendError,
+  sendMobileSasaSms,
+} from "../_shared/mobilesasa.ts";
 
 type ApplicationNotification = {
   id: string;
-  channel: "email" | "whatsapp";
+  channel: "email" | "whatsapp" | "sms";
   recipient: string;
   subject: string | null;
   attempts: number;
@@ -11,7 +16,7 @@ type ApplicationNotification = {
 
 type StudentLearningNotification = {
   id: string;
-  channel: "email" | "whatsapp";
+  channel: "email" | "whatsapp" | "sms";
   recipient: string;
   subject: string;
   attempts: number;
@@ -59,7 +64,17 @@ Deno.serve(async (request: Request) => {
   });
   let claimed: ApplicationNotification[] = [];
   if (!learningEmailOnly) {
-    const { data, error } = await client.rpc("claim_application_notifications", { _limit: 50 });
+    const availableChannels = ["email"];
+    if (Deno.env.get("WHATSAPP_ACCESS_TOKEN") && Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")) {
+      availableChannels.push("whatsapp");
+    }
+    if (Deno.env.get("MOBILESASA_API_TOKEN") && Deno.env.get("MOBILESASA_SENDER_ID")) {
+      availableChannels.push("sms");
+    }
+    const { data, error } = await client.rpc("claim_application_notifications", {
+      _limit: 50,
+      _channels: availableChannels,
+    });
     if (error) {
       console.error("Could not claim admission notifications:", error.message);
       return json({ error: "Could not claim admission notifications." }, 500);
@@ -80,6 +95,8 @@ Deno.serve(async (request: Request) => {
         await sendEmail(notification);
       } else if (notification.channel === "whatsapp") {
         await sendWhatsApp(notification);
+      } else if (notification.channel === "sms") {
+        await sendApplicationSms(client, notification);
       } else {
         throw new Error("Unsupported notification channel.");
       }
@@ -113,9 +130,23 @@ Deno.serve(async (request: Request) => {
     }
   }
 
+  const learningChannels = learningEmailOnly
+    ? ["email"]
+    : [
+        "email",
+        ...(Deno.env.get("WHATSAPP_ACCESS_TOKEN") && Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")
+          ? ["whatsapp"]
+          : []),
+        ...(Deno.env.get("MOBILESASA_API_TOKEN") && Deno.env.get("MOBILESASA_SENDER_ID")
+          ? ["sms"]
+          : []),
+      ];
   const { data: learningNotifications, error: learningClaimError } = await client.rpc(
     "claim_student_learning_notifications",
-    { _limit: 50 },
+    {
+      _limit: 50,
+      _channels: learningChannels,
+    },
   );
   if (learningClaimError) {
     console.error("Could not claim student learning notifications:", learningClaimError.message);
@@ -138,6 +169,8 @@ Deno.serve(async (request: Request) => {
         await sendStudentLearningEmail(notification);
       } else if (notification.channel === "whatsapp") {
         await sendStudentLearningWhatsApp(notification);
+      } else if (notification.channel === "sms") {
+        await sendStudentLearningSms(client, notification);
       } else {
         throw new Error("Unsupported student learning notification channel.");
       }
@@ -513,6 +546,51 @@ async function sendWhatsApp(notification: ApplicationNotification) {
     );
   }
 
+  async function sendApplicationSms(
+    client: ReturnType<typeof createClient>,
+    notification: ApplicationNotification,
+  ) {
+    const trackingId = `application-${notification.id}`;
+    const recipientHash = await hashMobileSasaPhone(notification.recipient);
+    const { error: logError } = await client.from("sms_delivery_logs").insert({
+      tracking_id: trackingId,
+      recipient_hash: recipientHash,
+      category: "application_status",
+      status: "queued",
+    });
+    if (logError && logError.code !== "23505") {
+      throw new Error(`Could not record application SMS: ${logError.message}`);
+    }
+    try {
+      const applicationNumber = payloadText(notification.payload, "application_number");
+      const status = payloadText(notification.payload, "application_status").replaceAll("_", " ");
+      const statusMessage =
+        payloadOptionalText(notification.payload, "message") ??
+        `Application ${applicationNumber} status: ${status}.`;
+      const result = await sendMobileSasaSms({
+        phone: notification.recipient,
+        message: `Profia Institute: ${statusMessage} Reference ${applicationNumber}.`,
+        trackingId,
+        callbackUrl: Deno.env.get("MOBILESASA_DLR_CALLBACK_URL") ?? undefined,
+      });
+      const { error: updateError } = await client
+        .from("sms_delivery_logs")
+        .update({
+          provider_reference: result.messageId,
+          sms_parts: result.cost,
+        })
+        .eq("tracking_id", trackingId);
+      if (updateError) {
+        console.error("Could not link application SMS delivery report:", updateError.message);
+      }
+    } catch (error) {
+      const status =
+        error instanceof MobileSasaSendError && error.uncertain ? "uncertain" : "failed";
+      await client.from("sms_delivery_logs").update({ status }).eq("tracking_id", trackingId);
+      throw error;
+    }
+  }
+
   const recipient = normalizePhone(notification.recipient);
   const siteUrl = Deno.env.get("PUBLIC_SITE_URL");
   if (!siteUrl) throw new Error("WhatsApp delivery requires PUBLIC_SITE_URL.");
@@ -751,6 +829,46 @@ async function sendStudentLearningWhatsApp(notification: StudentLearningNotifica
     throw new Error(
       "WhatsApp learning notifications require WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, and PUBLIC_SITE_URL.",
     );
+  }
+
+  async function sendStudentLearningSms(
+    client: ReturnType<typeof createClient>,
+    notification: StudentLearningNotification,
+  ) {
+    const trackingId = `learning-${notification.id}`;
+    const recipientHash = await hashMobileSasaPhone(notification.recipient);
+    const { error: logError } = await client.from("sms_delivery_logs").insert({
+      tracking_id: trackingId,
+      recipient_hash: recipientHash,
+      category: "learning_update",
+      status: "queued",
+    });
+    if (logError && logError.code !== "23505") {
+      throw new Error(`Could not record learning SMS: ${logError.message}`);
+    }
+    try {
+      const result = await sendMobileSasaSms({
+        phone: notification.recipient,
+        message: `Profia Institute: ${notification.subject}. Sign in to your student portal for details.`,
+        trackingId,
+        callbackUrl: Deno.env.get("MOBILESASA_DLR_CALLBACK_URL") ?? undefined,
+      });
+      const { error: updateError } = await client
+        .from("sms_delivery_logs")
+        .update({
+          provider_reference: result.messageId,
+          sms_parts: result.cost,
+        })
+        .eq("tracking_id", trackingId);
+      if (updateError) {
+        console.error("Could not link learning SMS delivery report:", updateError.message);
+      }
+    } catch (error) {
+      const status =
+        error instanceof MobileSasaSendError && error.uncertain ? "uncertain" : "failed";
+      await client.from("sms_delivery_logs").update({ status }).eq("tracking_id", trackingId);
+      throw error;
+    }
   }
 
   const notificationType = payloadText(notification.payload, "notification_type");

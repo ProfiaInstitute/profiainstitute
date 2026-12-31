@@ -25,6 +25,42 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { title: "Profia notification", body: "You have a new update." };
+  }
+  const title = payload.title || "Profia notification";
+  const options = {
+    body: payload.body || "Open the Profia portal to view the update.",
+    icon: "/images/logo.png",
+    badge: "/favicon.png",
+    tag: payload.tag || "profia-notification",
+    renotify: true,
+    data: payload.url ? { url: payload.url } : { url: "/" },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = event.notification.data?.url || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const matchingClient = clients.find(
+        (client) => new URL(client.url).origin === self.location.origin,
+      );
+      if (matchingClient) {
+        matchingClient.navigate(targetUrl);
+        return matchingClient.focus();
+      }
+      return self.clients.openWindow(targetUrl);
+    }),
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);

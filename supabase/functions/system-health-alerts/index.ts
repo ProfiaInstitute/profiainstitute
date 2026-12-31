@@ -1,5 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendTransactionalWhatsApp } from "../_shared/whatsapp.ts";
+import {
+  hashMobileSasaPhone,
+  MobileSasaSendError,
+  sendMobileSasaSms,
+} from "../_shared/mobilesasa.ts";
 
 const institutionUrl = "https://www.profiainstitute.com";
 const institutionLogoUrl = `${institutionUrl}/images/logo.png`;
@@ -10,6 +15,7 @@ type AlertRecipient = {
   name: string;
   phone: string | null;
   whatsapp_notifications_opt_in: boolean;
+  sms_notifications_opt_in: boolean;
 };
 type HealthSnapshot = {
   overall_status: "attention" | "critical";
@@ -98,6 +104,7 @@ Deno.serve(async (request: Request) => {
   for (const recipient of recipients) {
     try {
       await sendAlert({
+        supabase,
         apiKey: resendApiKey,
         sender,
         siteUrl,
@@ -167,7 +174,8 @@ function parseRecipients(value: unknown): AlertRecipient[] {
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item["email"]) ||
       typeof item["name"] !== "string" ||
       !(item["phone"] === null || typeof item["phone"] === "string") ||
-      typeof item["whatsapp_notifications_opt_in"] !== "boolean"
+      typeof item["whatsapp_notifications_opt_in"] !== "boolean" ||
+      typeof item["sms_notifications_opt_in"] !== "boolean"
     ) {
       throw new Error("The health alert recipient list contains an invalid entry.");
     }
@@ -177,17 +185,20 @@ function parseRecipients(value: unknown): AlertRecipient[] {
       name: item["name"],
       phone: item["phone"],
       whatsapp_notifications_opt_in: item["whatsapp_notifications_opt_in"],
+      sms_notifications_opt_in: item["sms_notifications_opt_in"],
     };
   });
 }
 
 async function sendAlert({
+  supabase,
   apiKey,
   sender,
   siteUrl,
   event,
   recipient,
 }: {
+  supabase: ReturnType<typeof createClient>;
   apiKey: string;
   sender: string;
   siteUrl: string;
@@ -250,6 +261,60 @@ async function sendAlert({
       actionUrl: adminUrl,
       idempotencyKey: `${event.id}-${recipient.user_id}-whatsapp`,
     });
+  }
+  if (
+    recipient.sms_notifications_opt_in &&
+    recipient.phone &&
+    Deno.env.get("MOBILESASA_API_TOKEN") &&
+    Deno.env.get("MOBILESASA_SENDER_ID")
+  ) {
+    const trackingId = `health-${event.id}-${recipient.user_id}`;
+    const phone = recipient.phone ?? "";
+    const recipientHash = await hashMobileSasaPhone(phone);
+    const { error: logError } = await supabase.from("sms_delivery_logs").upsert(
+      {
+        tracking_id: trackingId,
+        recipient_hash: recipientHash,
+        category: "system_health_alert",
+        status: "queued",
+      },
+      { onConflict: "tracking_id", ignoreDuplicates: true },
+    );
+    if (logError) throw new Error(`Could not record health alert SMS: ${logError.message}`);
+    try {
+      const sms = await sendMobileSasaSms({
+        phone,
+        message: `Profia Institute system health is ${event.health_status}. Sign in to the Admin dashboard for details.`,
+        trackingId,
+        callbackUrl: Deno.env.get("MOBILESASA_DLR_CALLBACK_URL") ?? undefined,
+      });
+      const { error: updateError } = await supabase
+        .from("sms_delivery_logs")
+        .update({
+          provider_reference: sms.messageId,
+          sms_parts: sms.cost,
+        })
+        .eq("tracking_id", trackingId);
+      if (updateError) {
+        console.error("Could not link system-health SMS delivery report:", updateError.message);
+      }
+    } catch (error) {
+      const status = error instanceof MobileSasaSendError && error.uncertain ? "uncertain" : "failed";
+      await supabase.from("sms_delivery_logs").update({ status }).eq("tracking_id", trackingId);
+      if (status === "uncertain") {
+        console.error(
+          "System health SMS outcome is uncertain; the report will be reconciled by DLR:",
+          trackingId,
+        );
+        return;
+      }
+      throw error;
+    }
+  } else if (recipient.sms_notifications_opt_in) {
+    console.error(
+      "System health SMS opt-in has no usable number or Mobile Sasa is not configured:",
+      recipient.user_id,
+    );
   }
 }
 

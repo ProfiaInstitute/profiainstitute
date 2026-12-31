@@ -55,6 +55,7 @@ import { AdminPanelVisibilityProvider } from "@/components/admin/AdminPanelVisib
 import { useAdminPanelActive } from "@/components/admin/admin-panel-visibility-context";
 import { EmailFileShareDialog } from "@/components/admin/EmailFileShareDialog";
 import { ProfilePhotoAvatar } from "@/components/profile/ProfilePhotoAvatar";
+import { IdentityCard } from "@/components/identity/IdentityCard";
 import { ManagementPanel } from "@/components/admin/ManagementPanel";
 import { FaqManagementPanel } from "@/components/admin/FaqManagementPanel";
 import { StudentProgressionPanel } from "@/components/admin/StudentProgressionPanel";
@@ -69,7 +70,7 @@ import { FeeStatementTemplatePanel } from "@/components/admin/FeeStatementTempla
 import { FeeBalanceReminderPanel } from "@/components/admin/FeeBalanceReminderPanel";
 import { AcademicCalendarPanel } from "@/components/admin/AcademicCalendarPanel";
 import { AdminKeywordSearch } from "@/components/admin/AdminKeywordSearch";
-import { CommunicationsPanel } from "@/components/admin/CommunicationsPanel";
+import { CommunicationsManagementPanel } from "@/components/admin/CommunicationsManagementPanel";
 import { HRManagementPanel } from "@/components/admin/HRManagementPanel";
 import { InventoryPanel } from "@/components/admin/InventoryPanel";
 import { SiteMediaManager } from "@/components/admin/SiteMediaManager";
@@ -148,72 +149,11 @@ type StaffAccount = {
   user_id: string;
   email: string | null;
   full_name: string;
+  employee_number: string | null;
   roles: AppRole[];
   status: "active" | "pending" | "suspended";
   created_at: string;
 };
-
-type AdminReportRow = { name: string; count: number };
-type AdminReport = {
-  applications_by_course: AdminReportRow[];
-  applications_by_intake: AdminReportRow[];
-  students_by_school: AdminReportRow[];
-  students_by_course: AdminReportRow[];
-  accepted_applications: number;
-  rejected_applications: number;
-  billed: number;
-  paid: number;
-  published_results: number;
-  average_score: number | null;
-  articles: number;
-  published_articles: number;
-};
-
-function parseAdminReport(value: Json): AdminReport {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("The admin report response was not valid.");
-  const object = value as Record<string, Json>;
-  const parseRows = (rowValue: Json): AdminReportRow[] => {
-    if (!Array.isArray(rowValue))
-      throw new Error("The admin report response contained invalid totals.");
-    return rowValue.map((row) => {
-      if (!row || typeof row !== "object" || Array.isArray(row))
-        throw new Error("The admin report response contained invalid rows.");
-      const record = row as Record<string, Json>;
-      if (
-        typeof record["name"] !== "string" ||
-        typeof record["count"] !== "number"
-      )
-        throw new Error("The admin report response contained invalid row values.");
-      return { name: record["name"], count: record["count"] };
-    });
-  };
-  const parseNumber = (numberValue: Json) => {
-    if (typeof numberValue !== "number")
-      throw new Error("The admin report response contained invalid totals.");
-    return numberValue;
-  };
-  const averageScore = object["average_score"];
-  if (
-    averageScore !== null &&
-    typeof averageScore !== "number"
-  )
-    throw new Error("The admin report response contained an invalid average.");
-  return {
-    applications_by_course: parseRows(object["applications_by_course"]),
-    applications_by_intake: parseRows(object["applications_by_intake"]),
-    students_by_school: parseRows(object["students_by_school"]),
-    students_by_course: parseRows(object["students_by_course"]),
-    accepted_applications: parseNumber(object["accepted_applications"]),
-    rejected_applications: parseNumber(object["rejected_applications"]),
-    billed: parseNumber(object["billed"]),
-    paid: parseNumber(object["paid"]),
-    published_results: parseNumber(object["published_results"]),
-    average_score: averageScore,
-    articles: parseNumber(object["articles"]),
-    published_articles: parseNumber(object["published_articles"]),
-  };
-}
 
 function isStaffStatus(status: string): status is StaffAccount["status"] {
   return status === "active" || status === "pending" || status === "suspended";
@@ -453,7 +393,7 @@ export function StaffDashboard() {
       if (!signedInUserId) throw new Error("A signed-in staff account is required.");
       const { data, error } = await supabase
         .from("profiles")
-        .select("full_name,phone,whatsapp_notifications_opt_in")
+        .select("full_name,phone,whatsapp_notifications_opt_in,sms_notifications_opt_in")
         .eq("id", signedInUserId)
         .maybeSingle();
       if (error) throw error;
@@ -461,6 +401,7 @@ export function StaffDashboard() {
         fullName: data?.full_name?.trim() || null,
         phone: data?.phone ?? null,
         whatsappNotificationsOptIn: data?.whatsapp_notifications_opt_in ?? false,
+        smsNotificationsOptIn: data?.sms_notifications_opt_in ?? false,
       };
     },
   });
@@ -497,6 +438,22 @@ export function StaffDashboard() {
       return;
     }
     toast.success("WhatsApp number saved");
+    await staffProfileQuery.refetch();
+  }
+  async function updateSmsNotificationsConsent(enabled: boolean) {
+    setWhatsappConsentBusy(true);
+    const { error } = await supabase.rpc("update_my_sms_notifications_consent", {
+      _category: "system",
+      _enabled: enabled,
+    });
+    setWhatsappConsentBusy(false);
+    if (error) {
+      toast.error("Could not update SMS preferences", { description: error.message });
+      return;
+    }
+    toast.success(
+      enabled ? "SMS system notifications enabled" : "SMS system notifications stopped",
+    );
     await staffProfileQuery.refetch();
   }
   const rolesQuery = useRoles(user?.id);
@@ -782,7 +739,7 @@ export function StaffDashboard() {
           </>
         );
       case "communications":
-        return <CommunicationsPanel />;
+        return <CommunicationsManagementPanel />;
       case "hr":
         return <HRManagementPanel userId={user.id} />;
       case "inventory":
@@ -966,6 +923,23 @@ export function StaffDashboard() {
               />
               <span>Receive optional system alerts by WhatsApp</span>
             </label>
+            <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={staffProfileQuery.data?.smsNotificationsOptIn ?? false}
+                disabled={
+                  whatsappConsentBusy ||
+                  (!staffProfileQuery.data?.phone && !staffProfileQuery.data?.smsNotificationsOptIn)
+                }
+                onChange={(event) => void updateSmsNotificationsConsent(event.target.checked)}
+              />
+              <span>Receive optional system alerts by SMS</span>
+            </label>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Staff sign-in requires separate codes by email and SMS. Verify your mobile by
+              completing both codes on the next sign-in.
+            </p>
             <Input
               aria-label="WhatsApp mobile number"
               className="mt-2 h-8 text-xs"
@@ -1983,7 +1957,7 @@ function StudentsPanel({
       const { data, error } = await supabase
         .from("students")
         .select(
-          "id,user_id,student_number,application_id,first_name,middle_name,last_name,email,phone,status,course_id,level_id,intake_id,study_mode,kasneb_number,date_of_birth,gender,county,town,address,current_semester,level:course_levels(name),intake:intakes(name)",
+          "id,user_id,student_number,application_id,first_name,middle_name,last_name,email,phone,status,course_id,level_id,intake_id,study_mode,kasneb_number,date_of_birth,gender,county,town,address,current_semester,identity_card_published,level:course_levels(name),intake:intakes(name)",
         )
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -2593,6 +2567,10 @@ function StudentsPanel({
                   student={student}
                   canViewAcademicRecords={canViewAcademicRecords}
                   canViewFinancialRecords={canViewFinancialRecords}
+                  canPublishIdentityCard={canManage}
+                  photoUrl={
+                    student.user_id ? profilePhotosQuery.data?.get(student.user_id)?.url : undefined
+                  }
                 />
               )}
             </div>
@@ -2643,11 +2621,18 @@ function StudentRecordDetails({
   student,
   canViewAcademicRecords,
   canViewFinancialRecords,
+  canPublishIdentityCard,
+  photoUrl,
 }: {
   student: Pick<
     Tables<"students">,
     | "id"
+    | "user_id"
+    | "first_name"
+    | "middle_name"
+    | "last_name"
     | "student_number"
+    | "identity_card_published"
     | "kasneb_number"
     | "date_of_birth"
     | "gender"
@@ -2660,7 +2645,31 @@ function StudentRecordDetails({
   >;
   canViewAcademicRecords: boolean;
   canViewFinancialRecords: boolean;
+  canPublishIdentityCard: boolean;
+  photoUrl: string | undefined;
 }) {
+  const queryClient = useQueryClient();
+  const publishIdentityCard = useMutation({
+    mutationFn: async (published: boolean) => {
+      const { data, error } = await supabase
+        .from("students")
+        .update({ identity_card_published: published })
+        .eq("id", student.id)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("You do not have permission to publish this identity card.");
+      return published;
+    },
+    onSuccess: async (published) => {
+      toast.success(
+        published ? "Student identity card published" : "Student identity card hidden from student",
+      );
+      await queryClient.invalidateQueries({ queryKey: ["admin", "students"] });
+    },
+    onError: (error: Error) =>
+      toast.error("Could not update identity card visibility", { description: error.message }),
+  });
   const resultsQuery = useQuery({
     queryKey: ["admin", "student-record-results", student.id],
     enabled: canViewAcademicRecords,
@@ -2766,6 +2775,43 @@ function StudentRecordDetails({
           </div>
         </dl>
       </div>
+
+      <section className="space-y-3 border-t pt-3" aria-label="Student identity card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-semibold text-brand">Student identity card</h4>
+            <p className="text-sm text-muted-foreground">
+              {student.identity_card_published
+                ? "Published to the student portal."
+                : "Visible to administrators only."}
+            </p>
+          </div>
+          {canPublishIdentityCard && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={publishIdentityCard.isPending}
+              onClick={() => publishIdentityCard.mutate(!student.identity_card_published)}
+            >
+              {publishIdentityCard.isPending
+                ? "Saving…"
+                : student.identity_card_published
+                  ? "Unpublish card"
+                  : "Publish to student"}
+            </Button>
+          )}
+        </div>
+        <IdentityCard
+          identityType="student"
+          name={[student.first_name, student.middle_name, student.last_name]
+            .filter(Boolean)
+            .join(" ")}
+          identityNumber={student.student_number}
+          role="Student"
+          photoUrl={photoUrl}
+        />
+      </section>
 
       {canViewAcademicRecords && (
         <div className="space-y-4 border-t pt-3">
@@ -3278,21 +3324,70 @@ function ReportsPanel() {
   const reports = useQuery({
     queryKey: ["admin", "reports"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_admin_report");
-      if (error) throw error;
-      return parseAdminReport(data);
+      const [applications, students, courses, schools, fees, payments, results, articles, intakes] =
+        await Promise.all([
+          supabase.from("applications").select("status,course_id,intake_id,created_at"),
+          supabase.from("students").select("id,status,course_id"),
+          supabase.from("courses").select("id,title,school_id"),
+          supabase.from("schools").select("id,name"),
+          supabase.from("fees").select("student_id,amount"),
+          supabase.from("payments").select("student_id,amount,status"),
+          supabase.from("results").select("student_id,score,published"),
+          supabase.from("articles").select("id,status"),
+          supabase.from("intakes").select("id,name"),
+        ]);
+      const errors = [
+        applications,
+        students,
+        courses,
+        schools,
+        fees,
+        payments,
+        results,
+        articles,
+        intakes,
+      ].find((result) => result.error);
+      if (errors?.error) throw errors.error;
+      return {
+        applications: applications.data ?? [],
+        students: students.data ?? [],
+        courses: courses.data ?? [],
+        schools: schools.data ?? [],
+        fees: fees.data ?? [],
+        payments: payments.data ?? [],
+        results: results.data ?? [],
+        articles: articles.data ?? [],
+        intakes: intakes.data ?? [],
+      };
     },
   });
   if (reports.isLoading) return <LoadingState />;
   if (reports.error) return <ErrorPanel error={reports.error} retry={() => reports.refetch()} />;
   const d = reports.data!;
-  const byCourse = new Map(d.applications_by_course.map((row) => [row.name, row.count]));
-  const byIntake = new Map(d.applications_by_intake.map((row) => [row.name, row.count]));
-  const bySchool = new Map(d.students_by_school.map((row) => [row.name, row.count]));
-  const byStudentCourse = new Map(d.students_by_course.map((row) => [row.name, row.count]));
-  const billed = d.billed;
-  const paid = d.paid;
-  const average = d.average_score;
+  const courseName = new Map(d.courses.map((c) => [c.id, c.title]));
+  const schoolName = new Map(d.schools.map((s) => [s.id, s.name]));
+  const byCourse = countBy(d.applications, (item) =>
+    item.course_id ? (courseName.get(item.course_id) ?? "Unknown course") : "Unassigned",
+  );
+  const intakeName = new Map(d.intakes.map((intake) => [intake.id, intake.name]));
+  const byIntake = countBy(d.applications, (item) =>
+    item.intake_id ? (intakeName.get(item.intake_id) ?? "Unknown intake") : "Unassigned",
+  );
+  const bySchool = countBy(d.students, (student) => {
+    const course = d.courses.find((c) => c.id === student.course_id);
+    return course ? (schoolName.get(course.school_id) ?? "Unknown school") : "Unassigned";
+  });
+  const byStudentCourse = countBy(d.students, (student) =>
+    student.course_id ? (courseName.get(student.course_id) ?? "Unknown course") : "Unassigned",
+  );
+  const billed = d.fees.reduce((sum, fee) => sum + Number(fee.amount), 0);
+  const paid = d.payments
+    .filter((p) => p.status === "confirmed")
+    .reduce((sum, payment) => sum + Number(payment.amount), 0);
+  const publishedResults = d.results.filter((r) => r.published && r.score !== null);
+  const average = publishedResults.length
+    ? publishedResults.reduce((sum, r) => sum + Number(r.score), 0) / publishedResults.length
+    : null;
   return (
     <div className="space-y-5">
       <div className="flex justify-end">
@@ -3347,8 +3442,8 @@ function ReportsPanel() {
         <ReportCard
           title="Accepted vs rejected"
           rows={[
-            `Accepted: ${d.accepted_applications}`,
-            `Rejected: ${d.rejected_applications}`,
+            `Accepted: ${d.applications.filter((a) => a.status === "accepted").length}`,
+            `Rejected: ${d.applications.filter((a) => a.status === "rejected").length}`,
           ]}
         />
         <ReportCard
@@ -3362,15 +3457,15 @@ function ReportsPanel() {
         <ReportCard
           title="Academic performance"
           rows={[
-            `Published results: ${d.published_results}`,
+            `Published results: ${publishedResults.length}`,
             `Average score: ${average === null ? "Not available" : `${average.toFixed(1)}%`}`,
           ]}
         />
         <ReportCard
           title="Content statistics"
           rows={[
-            `Articles: ${d.articles}`,
-            `Published: ${d.published_articles}`,
+            `Articles: ${d.articles.length}`,
+            `Published: ${d.articles.filter((a) => a.status === "published").length}`,
           ]}
         />
       </div>
@@ -3388,12 +3483,25 @@ function StaffSettings() {
   const staffQuery = useQuery({
     queryKey: ["admin", "staff"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("list_staff");
-      if (error) throw error;
-      return data.map((staff) => {
+      const [staffResult, employeeResult] = await Promise.all([
+        supabase.rpc("list_staff"),
+        supabase.from("hr_employees").select("user_id,employee_number").not("user_id", "is", null),
+      ]);
+      if (staffResult.error) throw staffResult.error;
+      if (employeeResult.error) throw employeeResult.error;
+      const employeeNumbers = new Map(
+        employeeResult.data.flatMap((employee) =>
+          employee.user_id ? [[employee.user_id, employee.employee_number] as const] : [],
+        ),
+      );
+      return staffResult.data.map((staff) => {
         if (!isStaffStatus(staff.status))
           throw new Error("The staff directory returned an unknown account status.");
-        return { ...staff, status: staff.status };
+        return {
+          ...staff,
+          employee_number: employeeNumbers.get(staff.user_id) ?? null,
+          status: staff.status,
+        };
       });
     },
   });
@@ -3508,7 +3616,7 @@ function StaffSettings() {
     const term = search.trim().toLowerCase();
     return (
       !term ||
-      [staff.full_name, staff.email, staff.user_id, ...staff.roles]
+      [staff.full_name, staff.email, staff.user_id, staff.employee_number, ...staff.roles]
         .filter(Boolean)
         .some((value) => value!.toLowerCase().includes(term))
     );
@@ -3605,6 +3713,9 @@ function StaffSettings() {
                       {staff.full_name || staff.email || staff.user_id}
                     </p>
                     {staff.email && <p className="truncate text-muted-foreground">{staff.email}</p>}
+                    <p className="text-xs text-muted-foreground">
+                      Staff ID: {staff.employee_number ?? "Not linked"}
+                    </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {staff.roles.map((staffRole) => (
@@ -6678,6 +6789,13 @@ function relationName(value: unknown): string {
   if (value && typeof value === "object" && "title" in value) return String(value.title);
   if (value && typeof value === "object" && "name" in value) return String(value.name);
   return value && typeof value === "object" ? "Assigned" : "Not assigned";
+}
+function countBy<T>(items: T[], key: (item: T) => string) {
+  return items.reduce<Record<string, number>>((counts, item) => {
+    const name = key(item);
+    counts[name] = (counts[name] ?? 0) + 1;
+    return counts;
+  }, {});
 }
 function formatValue(value: unknown) {
   if (value === null || value === undefined) return "—";

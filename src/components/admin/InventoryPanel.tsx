@@ -8,6 +8,9 @@ import {
   Check,
   ClipboardList,
   Download,
+  History,
+  LayoutDashboard,
+  PackageSearch,
   Pencil,
   Plus,
   Printer,
@@ -34,6 +37,7 @@ import {
 import { summarizeInventory } from "@/lib/inventory-summary";
 import { printWithAnimation } from "@/lib/print-document";
 import { formatKES } from "@/lib/site";
+import { ModuleNavigation } from "@/components/admin/ModuleNavigation";
 
 type InventoryCategory = Tables<"inventory_categories">;
 type InventoryItem = Tables<"inventory_items">;
@@ -198,20 +202,16 @@ async function renderStickerPng(item: InventoryStickerItem, logoDataUrl: string)
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
     const png = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (blob) => {
-          if (blob) resolve(blob);
-          else reject(new Error("The sticker PNG could not be created."));
-        },
-        "image/png",
-      );
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("The sticker PNG could not be created."));
+      }, "image/png");
     });
     canvas.width = 0;
     canvas.height = 0;
-    return new Blob(
-      [addPngResolutionMetadata(new Uint8Array(await png.arrayBuffer()), 300)],
-      { type: "image/png" },
-    );
+    return new Blob([addPngResolutionMetadata(new Uint8Array(await png.arrayBuffer()), 300)], {
+      type: "image/png",
+    });
   } finally {
     URL.revokeObjectURL(svgUrl);
   }
@@ -244,6 +244,7 @@ export function InventoryPanel() {
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [handoffForm, setHandoffForm] = useState<HandoffForm>(emptyHandoffForm);
   const [stickerItem, setStickerItem] = useState<InventoryItem | null>(null);
+  const [activeInventoryView, setActiveInventoryView] = useState("dashboard");
   const [downloadingStickers, setDownloadingStickers] = useState<"pdf" | "png" | null>(null);
 
   useEffect(() => {
@@ -696,7 +697,27 @@ export function InventoryPanel() {
         </div>
       </header>
 
-      <section className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6">
+      <ModuleNavigation
+        label="Inventory views"
+        activeId={activeInventoryView}
+        items={[
+          { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+          { id: "items", label: "Items & categories", icon: PackageSearch },
+          { id: "requisitions", label: "Requisitions", icon: ClipboardList },
+          { id: "movements", label: "Movements", icon: History },
+        ]}
+        onSelect={(id) => {
+          setActiveInventoryView(id);
+          document
+            .getElementById(`inventory-${id}`)
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+
+      <section
+        id="inventory-dashboard"
+        className="scroll-mt-28 space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6"
+      >
         <div>
           <h2 className="font-semibold">Inventory dashboard</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -808,9 +829,15 @@ export function InventoryPanel() {
         </div>
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
+      <section
+        id="inventory-items"
+        className="scroll-mt-28 grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]"
+      >
         <div className="space-y-6">
-          <section className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6">
+          <section
+            id="inventory-movements"
+            className="scroll-mt-28 space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6"
+          >
             <div className="flex items-start gap-3">
               <span className="rounded-lg bg-primary/10 p-2 text-primary">
                 <Box className="h-5 w-5" />
@@ -1389,7 +1416,7 @@ export function InventoryPanel() {
           </section>
         </div>
 
-        <aside className="space-y-6">
+        <aside id="inventory-requisitions" className="scroll-mt-28 space-y-6">
           <section className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6">
             <div className="flex items-start gap-3">
               <span className="rounded-lg bg-primary/10 p-2 text-primary">

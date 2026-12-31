@@ -8,6 +8,7 @@ import {
   Download,
   FileLock2,
   GraduationCap,
+  IdCard,
   Network,
   Plus,
   Star,
@@ -26,6 +27,15 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Database, Tables } from "@/integrations/supabase/types";
 import { HRPayrollPanel } from "@/components/admin/HRPayrollPanel";
 import { HROrganogram } from "@/components/admin/HROrganogram";
+import { IdentityCard } from "@/components/identity/IdentityCard";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { fetchProfilePhotos } from "@/lib/profile-photos";
 
 type Employee = Tables<"hr_employees">;
 type StaffDirectoryEntry = Database["public"]["Functions"]["list_staff"]["Returns"][number];
@@ -179,7 +189,7 @@ export function HRManagementPanel({ userId }: { userId: string }) {
       </header>
 
       <Tabs defaultValue="employees" className="space-y-4">
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1">
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl border bg-card p-1.5">
           <TabsTrigger value="employees">
             <Users className="mr-2 h-4 w-4" />
             Employees
@@ -283,6 +293,16 @@ function EmployeesPanel({
 }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Employee | null>(null);
+  const [identityCardEmployee, setIdentityCardEmployee] = useState<Employee | null>(null);
+  const photoUserIds = employees
+    .map((employee) => employee.user_id)
+    .filter((userId): userId is string => Boolean(userId))
+    .sort();
+  const employeePhotosQuery = useQuery({
+    queryKey: ["admin", "hr", "employee-photos", photoUserIds],
+    enabled: photoUserIds.length > 0,
+    queryFn: () => fetchProfilePhotos(photoUserIds),
+  });
   const saveEmployee = useMutation({
     mutationFn: async (form: FormData) => {
       const values = {
@@ -462,7 +482,7 @@ function EmployeesPanel({
       />
       {employees.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table className="w-full min-w-[840px] text-left text-sm">
             <thead className="bg-muted/70 text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="p-3">Employee</th>
@@ -518,14 +538,25 @@ function EmployeesPanel({
                     </td>
                     <td className="p-3">{manager ? employeeName(manager) : "—"}</td>
                     <td className="p-3">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEditing(employee)}
-                      >
-                        Edit
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setIdentityCardEmployee(employee)}
+                        >
+                          <IdCard className="mr-1 h-4 w-4" />
+                          ID card
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEditing(employee)}
+                        >
+                          Edit
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -539,6 +570,42 @@ function EmployeesPanel({
           Could not load staff account details: {directoryError.message}
         </p>
       )}
+      {employeePhotosQuery.error && (
+        <p role="alert" className="text-sm text-destructive">
+          Could not load staff profile photos: {employeePhotosQuery.error.message}
+        </p>
+      )}
+      <Dialog
+        open={identityCardEmployee !== null}
+        onOpenChange={(open) => {
+          if (!open) setIdentityCardEmployee(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
+          {identityCardEmployee && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Staff identity card</DialogTitle>
+                <DialogDescription>
+                  Preview both sides of {employeeName(identityCardEmployee)}’s card and download
+                  print-ready files.
+                </DialogDescription>
+              </DialogHeader>
+              <IdentityCard
+                identityType="staff"
+                name={employeeName(identityCardEmployee)}
+                identityNumber={identityCardEmployee.employee_number}
+                role={identityCardEmployee.job_title}
+                photoUrl={
+                  identityCardEmployee.user_id
+                    ? employeePhotosQuery.data?.get(identityCardEmployee.user_id)?.url
+                    : undefined
+                }
+              />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </HrSection>
   );
 }

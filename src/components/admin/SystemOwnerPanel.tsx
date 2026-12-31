@@ -319,8 +319,10 @@ export function SystemOwnerPanel({
               </Badge>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
-              Generated {new Date(report.generated_at).toLocaleString()}. Viewing this report and
-              online-user activity is recorded in the audit log.
+              Generated {new Date(report.generated_at).toLocaleString()}.
+              {isAuditor
+                ? " Viewing this report is limited to read-only oversight."
+                : " System Owner access is global, emergency-capable, and not exposed to System Auditors."}
             </p>
             <p className="mt-2 text-sm">{report.overall_summary}</p>
           </div>

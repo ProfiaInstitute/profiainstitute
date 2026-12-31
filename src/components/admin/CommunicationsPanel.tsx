@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckSquare, Mail, Send, Square } from "lucide-react";
+import { CheckSquare, Mail, Paperclip, Send, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 
 type Audience = "students" | "staff" | "custom";
-type CampaignTemplate = "holiday" | "fees" | "event" | "custom";
+type CampaignTemplate = "opening" | "new-year" | "fees" | "event" | "custom";
 type CampaignContent = { subject: string; message: string };
 type PreviewRecipient = { id: string; email: string; name: string };
 const expectedBulkEmailFunctionVersion = "bulk-email-2026-12-13-v6";
@@ -15,10 +15,15 @@ const outdatedFunctionMessage =
   "The deployed bulk email function is outdated. Deploy the current send-bulk-emails/index.ts and preview recipients again.";
 
 const templates: Record<Exclude<CampaignTemplate, "custom">, CampaignContent> = {
-  holiday: {
-    subject: "Christmas Greetings and Best Wishes for 2027",
+  opening: {
+    subject: "January 2027 Trimester Opening — Tuesday, 5th January 2027",
     message:
-      "Dear {recipient_name},\n\nOn behalf of the management team at Profia Institute, please accept our sincere appreciation for your continued commitment and association with the Institute.\n\nAs the year draws to a close, we wish you and your family a peaceful Christmas and a happy, healthy, and prosperous New Year 2027. We look forward to working together in the year ahead.\n\nYours sincerely,\nManagement\nProfia Institute",
+      "Dear {recipient_name},\n\nThe Profia Institute January 2027 Trimester will formally open on Tuesday, 5th January 2027.\n\nAll new and continuing students are required to report according to their programme reporting instructions and admission or registration requirements.\n\nPlease prepare for registration, fees, timetable access and any required academic or administrative documents before reporting.\n\nYou may also consult the Admissions Office for programme units and reporting requirements.\n\nYours sincerely,\nManagement\nProfia Institute",
+  },
+  "new-year": {
+    subject: "Happy and Prosperous New Year 2027",
+    message:
+      "Dear {recipient_name},\n\nThe management and staff of Profia Institute wish you and your family a happy and prosperous New Year 2027.\n\nWe are pleased to advise you that classes commence on Tuesday, 5th January 2027. Please report according to your timetable and ensure that your fees, registration, and any required documents are ready before reporting.\n\nYours sincerely,\nManagement\nProfia Institute",
   },
   fees: {
     subject: "Action Required: Please Review Your School Fee Account",
@@ -53,6 +58,15 @@ function isPreviewRecipient(value: unknown): value is PreviewRecipient {
   );
 }
 
+function arrayBufferToBase64(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
 function requestError(error: unknown) {
   if (
     error &&
@@ -81,19 +95,29 @@ function requestError(error: unknown) {
 
 export function CommunicationsPanel() {
   const [audience, setAudience] = useState<Audience>("staff");
-  const [template, setTemplate] = useState<CampaignTemplate>("holiday");
-  const [subject, setSubject] = useState(templates.holiday.subject);
-  const [message, setMessage] = useState(templates.holiday.message);
+  const [template, setTemplate] = useState<CampaignTemplate>("opening");
+  const [subject, setSubject] = useState(templates["opening"].subject);
+  const [message, setMessage] = useState(templates["opening"].message);
   const [customEmails, setCustomEmails] = useState("");
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [selectedRecipientIds, setSelectedRecipientIds] = useState<string[]>([]);
   const [previewing, setPreviewing] = useState(false);
   const [sending, setSending] = useState(false);
+  const [attachments, setAttachments] = useState<
+    { filename: string; content: string; size: number }[]
+  >([]);
+  const [readingAttachments, setReadingAttachments] = useState(false);
   const emailList = customEmails
     .split(/[,\n;]/)
     .map((email) => email.trim())
     .filter(Boolean);
-  const signature = JSON.stringify([audience, emailList, subject, message]);
+  const signature = JSON.stringify([
+    audience,
+    emailList,
+    subject,
+    message,
+    attachments.map((attachment) => [attachment.filename, attachment.size]),
+  ]);
   const previewIsCurrent = preview?.signature === signature;
 
   function invalidatePreview() {
@@ -165,12 +189,34 @@ export function CommunicationsPanel() {
     }
     setSending(true);
     try {
+      let campaignAttachments = attachments;
+      if (template === "opening" && campaignAttachments.length === 0) {
+        try {
+          const newsletterResponse = await fetch("/newsletters/opening-2027-newsletter.docx");
+          if (newsletterResponse.ok) {
+            const newsletterBlob = await newsletterResponse.arrayBuffer();
+            campaignAttachments = [
+              {
+                filename: "Profia-Institute-January-2027-Opening-Notice.docx",
+                content: arrayBufferToBase64(newsletterBlob),
+                size: newsletterBlob.byteLength,
+              },
+            ];
+            setAttachments(campaignAttachments);
+          }
+        } catch {
+          toast.error("The branded opening notice attachment could not be loaded.", {
+            description: "The email can still be sent without the attachment.",
+          });
+        }
+      }
       const result = await invokeCampaign({
         action: "send",
         audience,
         subject,
         message,
-        theme: template === "holiday" ? "christmas" : "school",
+        theme: "school",
+        attachments: campaignAttachments,
         recipientIds: selectedRecipients.map((recipient) => recipient.id),
         expectedRecipientCount: selectedRecipients.length,
         ...(audience === "custom" ? { emails: emailList } : {}),
@@ -242,7 +288,7 @@ export function CommunicationsPanel() {
   }
 
   return (
-    <section className="space-y-5 rounded-xl border bg-card p-5 shadow-card">
+    <section className="space-y-4 rounded-xl border bg-card p-4 shadow-card sm:p-5">
       <div>
         <h2 className="font-semibold text-brand">Email communications</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -284,7 +330,8 @@ export function CommunicationsPanel() {
               invalidatePreview();
             }}
           >
-            <option value="holiday">Christmas and New Year 2027</option>
+            <option value="opening">January 2027 opening notice</option>
+            <option value="new-year">New Year 2027 and classes commencement</option>
             <option value="fees">School fee reminder</option>
             <option value="event">Upcoming event</option>
             <option value="custom">Custom message</option>
@@ -292,10 +339,11 @@ export function CommunicationsPanel() {
         </label>
       </div>
 
-      {template === "holiday" && (
-        <p className="rounded-lg border border-[#d9a441]/50 bg-[#f7eee2] px-3 py-2 text-sm text-[#1f5b46]">
-          The Christmas email adds evergreen, cranberry, and gold seasonal styling while retaining
-          the Institute logo, official letterhead, and Profia colours.
+      {(template === "opening" || template === "new-year") && (
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          {template === "opening"
+            ? "Clean branded opening newsletter. The DOCX is attached automatically."
+            : "Clean New Year notice with the Tuesday, 5 January 2027 opening date."}
         </p>
       )}
 
@@ -351,6 +399,84 @@ export function CommunicationsPanel() {
           Use {"{recipient_name}"} to personalize the greeting. For students with balances, use
           Admin → Fees → Fee balance reminders to include each student's current balance.
         </p>
+      </div>
+
+      <div className="space-y-2">
+        <label className="grid gap-1.5 text-sm font-medium">
+          Attach documents
+          <input
+            type="file"
+            multiple
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.txt"
+            disabled={sending || readingAttachments}
+            className="block w-full rounded-md border border-input bg-background text-sm file:mr-3 file:border-0 file:bg-muted file:px-3 file:py-2"
+            onChange={async (event) => {
+              const files = Array.from(event.target.files ?? []);
+              setReadingAttachments(true);
+              try {
+                const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+                if (files.length > 5 || totalSize > 15 * 1024 * 1024) {
+                  toast.error("Attach no more than 5 files totaling 15 MB.");
+                  event.target.value = "";
+                  return;
+                }
+                const prepared = await Promise.all(
+                  files.map(
+                    (file) =>
+                      new Promise<{ filename: string; content: string; size: number }>(
+                        (resolve, reject) => {
+                          const reader = new FileReader();
+                          reader.onload = () =>
+                            resolve({
+                              filename: file.name,
+                              content: String(reader.result).split(",")[1] ?? "",
+                              size: file.size,
+                            });
+                          reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+                          reader.readAsDataURL(file);
+                        },
+                      ),
+                  ),
+                );
+                setAttachments(prepared);
+                invalidatePreview();
+              } catch (error) {
+                toast.error("Could not attach documents", {
+                  description: error instanceof Error ? error.message : "Please try again.",
+                });
+              } finally {
+                setReadingAttachments(false);
+                event.target.value = "";
+              }
+            }}
+          />
+        </label>
+        {attachments.length > 0 && (
+          <ul className="flex flex-wrap gap-2">
+            {attachments.map((attachment) => (
+              <li
+                key={attachment.filename}
+                className="flex items-center gap-2 rounded-md border bg-muted/40 px-2 py-1 text-xs"
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+                <span className="max-w-48 truncate">{attachment.filename}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${attachment.filename}`}
+                  disabled={sending}
+                  onClick={() => {
+                    setAttachments((current) =>
+                      current.filter((item) => item.filename !== attachment.filename),
+                    );
+                    invalidatePreview();
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

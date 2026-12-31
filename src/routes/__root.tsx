@@ -30,7 +30,6 @@ import { resetSameUserAccessQueries } from "@/lib/auth-session";
 import { clearSessionActivity, watchSessionInactivity } from "@/lib/session-security";
 import { toast } from "sonner";
 import { StaffMfaGate } from "@/components/auth/StaffMfaGate";
-import { SupportAccessNotice } from "@/components/site/SupportAccessNotice";
 import { ChristmasPortalTheme } from "@/components/site/ChristmasPortalTheme";
 import { PortalThemeProvider, PortalThemeToggle } from "@/components/site/PortalThemeProvider";
 
@@ -152,21 +151,24 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   );
 }
 
-function PageLoadOverlay() {
+function PageLoadOverlay({ forPortal = false }: { forPortal?: boolean }) {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => setVisible(false), 520);
+    const timeout = window.setTimeout(() => setVisible(false), forPortal ? 2400 : 520);
     return () => window.clearTimeout(timeout);
-  }, []);
+  }, [forPortal]);
 
   if (!visible) return null;
 
   return (
-    <div className="page-load-overlay" role="status" aria-label="Loading Profia Institute">
+    <div
+      className={`page-load-overlay${forPortal ? " page-load-overlay--portal" : ""}`}
+      role="status"
+      aria-label="Loading Profia Institute"
+    >
       <div className="page-load-brand">
         <img className="page-load-logo" src="/images/logo.png" alt="" />
-        <img className="page-load-badge" src="/favicon.png" alt="" />
       </div>
     </div>
   );
@@ -282,7 +284,7 @@ function RootComponent() {
           });
           return false;
         }
-        toast.info("You were signed out after 30 minutes of inactivity.");
+        toast.info("You were signed out after 6 hours of inactivity.");
         if (result.error) {
           toast.error("The session ended, but sign-out activity could not be fully recorded.", {
             description: result.error.message,
@@ -305,13 +307,8 @@ function RootComponent() {
     };
     const startPresence = () => {
       if (heartbeat !== undefined) return;
-      if (document.visibilityState !== "visible") return;
       void updatePresence();
-      heartbeat = setInterval(() => void updatePresence(), 60_000);
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") startPresence();
-      else stopPresence();
+      heartbeat = setInterval(() => void updatePresence(), 25_000);
     };
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -370,13 +367,11 @@ function RootComponent() {
         console.error("Could not restore the session for online presence:", error);
       },
     );
-    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       mounted = false;
       stopPresence();
       inactivityCleanup?.();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
       data.subscription.unsubscribe();
     };
   }, [router, queryClient]);
@@ -384,13 +379,12 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <PwaInstallProvider manifestHref={manifestHref}>
-        <PageLoadOverlay />
+        <PageLoadOverlay forPortal={isApp} />
         {!isApp && <SiteHeader />}
         <main>
           <StaffMfaGate>
             {isApp ? (
               <PortalThemeProvider>
-                <SupportAccessNotice />
                 <div ref={publicContentRef} key={pathname}>
                   {hasChristmasTheme ? (
                     <ChristmasPortalTheme>

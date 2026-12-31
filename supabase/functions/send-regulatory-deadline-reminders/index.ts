@@ -1,9 +1,14 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
+import {
+  hashMobileSasaPhone,
+  MobileSasaSendError,
+  sendMobileSasaSms,
+} from "../_shared/mobilesasa.ts";
 
 type Reminder = {
   id: string;
-  channel: "email" | "whatsapp";
+  channel: "email" | "whatsapp" | "sms";
   recipient: string;
   attempts: number;
   payload: Record<string, unknown>;
@@ -47,6 +52,13 @@ Deno.serve(async (request: Request) => {
   ) {
     availableChannels.push("whatsapp");
   }
+  if (
+    Deno.env.get("MOBILESASA_API_TOKEN") &&
+    Deno.env.get("MOBILESASA_SENDER_ID") &&
+    siteUrl
+  ) {
+    availableChannels.push("sms");
+  }
   if (!availableChannels.length) {
     console.error("Regulatory reminder worker has no configured delivery channel.");
     return json({ error: "No reminder delivery channel is configured." }, 503);
@@ -69,6 +81,8 @@ Deno.serve(async (request: Request) => {
         await sendEmail(reminder);
       } else if (reminder.channel === "whatsapp") {
         await sendWhatsApp(reminder);
+      } else if (reminder.channel === "sms") {
+        await sendSms(supabase, reminder);
       } else {
         throw new Error("Unsupported regulatory reminder channel.");
       }
@@ -97,6 +111,49 @@ Deno.serve(async (request: Request) => {
 
   return json({ claimed: reminders?.length ?? 0, sent, failed }, 200);
 });
+
+async function sendSms(
+  supabase: ReturnType<typeof createClient>,
+  reminder: Reminder,
+) {
+  const trackingId = `regulatory-${reminder.id}`;
+  const phoneHash = await hashMobileSasaPhone(reminder.recipient);
+  const { error: logError } = await supabase.from("sms_delivery_logs").insert({
+    tracking_id: trackingId,
+    recipient_hash: phoneHash,
+    category: "regulatory_reminder",
+    status: "queued",
+  });
+  if (logError && logError.code !== "23505") {
+    throw new Error(`Could not record regulatory SMS: ${logError.message}`);
+  }
+  try {
+    const title = payloadText(reminder.payload, "title");
+    const agency = payloadText(reminder.payload, "agency");
+    const timing = reminderTiming(payloadNumber(reminder.payload, "days_before"));
+    const dateText = formatDate(payloadText(reminder.payload, "due_date"));
+    const result = await sendMobileSasaSms({
+      phone: reminder.recipient,
+      message: `Profia Institute: ${title} (${agency}) ${timing.toLowerCase()}. Deadline ${dateText}. Sign in to Admin for details.`,
+      trackingId,
+      callbackUrl: Deno.env.get("MOBILESASA_DLR_CALLBACK_URL") ?? undefined,
+    });
+    const { error: updateError } = await supabase
+      .from("sms_delivery_logs")
+      .update({
+        provider_reference: result.messageId,
+        sms_parts: result.cost,
+      })
+      .eq("tracking_id", trackingId);
+    if (updateError) {
+      console.error("Could not link regulatory SMS delivery report:", updateError.message);
+    }
+  } catch (error) {
+    const status = error instanceof MobileSasaSendError && error.uncertain ? "uncertain" : "failed";
+    await supabase.from("sms_delivery_logs").update({ status }).eq("tracking_id", trackingId);
+    throw error;
+  }
+}
 
 async function sendEmail(reminder: Reminder) {
   const apiKey = Deno.env.get("RESEND_API_KEY");

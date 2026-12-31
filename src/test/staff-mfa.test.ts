@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   extractEmailMfaCode,
+  extractSmsMfaCode,
   hasStaffEmailMfaVerification,
   requiresStaffMfa,
   type AppRole,
@@ -39,5 +40,13 @@ describe("staff MFA policy", () => {
     expect(extractEmailMfaCode("Your one-time code is: 012345")).toBe("012345");
     expect(extractEmailMfaCode("012345")).toBe("012345");
     expect(extractEmailMfaCode("No code is included.")).toBeNull();
+  });
+
+  it("extracts a six-digit code pasted from an SMS", () => {
+    expect(
+      extractSmsMfaCode("Profia Institute staff sign-in code: 654321. Expires in 10 minutes."),
+    ).toBe("654321");
+    expect(extractSmsMfaCode("654321")).toBe("654321");
+    expect(extractSmsMfaCode("The verification code is not visible.")).toBeNull();
   });
 });

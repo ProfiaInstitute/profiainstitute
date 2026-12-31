@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { BookOpen, FileText, Pencil, Plus, Settings, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { ModuleNavigation } from "@/components/admin/ModuleNavigation";
 import { formatKES } from "@/lib/site";
 import {
   MAX_CONTENT_UPLOAD_SIZE,
@@ -46,6 +47,7 @@ const emptyLesson: LessonDraft = {
 export function OnlineCourseLmsPanel() {
   const queryClient = useQueryClient();
   const [courseId, setCourseId] = useState("");
+  const [activeView, setActiveView] = useState("setup");
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
   const [lessonDraft, setLessonDraft] = useState(emptyLesson);
   const coursesQuery = useQuery({
@@ -283,7 +285,24 @@ export function OnlineCourseLmsPanel() {
 
   return (
     <div className="space-y-6">
-      <section className="space-y-4 rounded-xl border bg-card p-5 shadow-card">
+      <ModuleNavigation
+        label="LMS views"
+        activeId={activeView}
+        items={[
+          { id: "setup", label: "Course setup", icon: Settings },
+          { id: "lessons", label: "Lessons", icon: FileText },
+        ]}
+        onSelect={(id) => {
+          setActiveView(id);
+          document
+            .getElementById(`lms-${id}`)
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+      <section
+        id="lms-setup"
+        className="scroll-mt-28 space-y-4 rounded-xl border bg-card p-5 shadow-card"
+      >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-semibold text-brand">Online course setup</h2>
@@ -444,7 +463,7 @@ export function OnlineCourseLmsPanel() {
       </section>
 
       {activeCourse && (
-        <section className="grid gap-6 xl:grid-cols-2">
+        <section id="lms-lessons" className="scroll-mt-28 grid gap-6 xl:grid-cols-2">
           <div className="space-y-4 rounded-xl border bg-card p-5 shadow-card">
             <div className="flex items-center gap-2">
               <BookOpen className="h-5 w-5 text-primary" />

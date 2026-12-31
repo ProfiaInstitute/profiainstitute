@@ -34,10 +34,6 @@ export const Route = createFileRoute("/")({
     );
     return {
       ...pageHead,
-      links: [
-        ...pageHead.links,
-        { rel: "preload", as: "image", href: "/images/profia_school.webp", fetchPriority: "high" },
-      ],
     };
   },
   component: Home,
@@ -60,24 +56,49 @@ function Home() {
   const hero = useSetting("content.hero", {
     title: "Become a Certified Public Accountant at Profia Institute",
     cta: "Apply now",
-    image: "/images/profia_school.webp",
   });
   const about = useSetting<{ intro?: string }>("content.about", {});
   const web = useSetting<WebSettings>("content.webdev", { enabled: true });
   const stats = useSetting<{ items: { value: string; label: string }[] }>("stats", { items: [] });
-  const defaultHeroSlide = {
-    id: "default-hero",
-    url: hero.image,
-    caption: null,
-    alt: "Profia Institute campus",
-    slot: null,
-    sort_order: 0,
-  };
-  const slides = [
-    defaultHeroSlide,
-    ...(heroMedia.data ?? []).filter((slide) => slide.url !== defaultHeroSlide.url),
-  ];
-  const currentSlide = slides[slideIndex % slides.length] ?? slides[0]!;
+  const slides = heroMedia.data ?? [];
+  const currentSlide = slides.length ? slides[slideIndex % slides.length] : undefined;
+  const intakeDescription =
+    [
+      activeIntake.data?.start_date
+        ? `Starts ${new Date(`${activeIntake.data.start_date}T00:00:00`).toLocaleDateString("en-KE", { dateStyle: "medium" })}`
+        : null,
+      activeIntake.data?.application_deadline
+        ? `Apply by ${new Date(`${activeIntake.data.application_deadline}T00:00:00`).toLocaleDateString("en-KE", { dateStyle: "medium" })}`
+        : null,
+    ]
+      .filter((detail): detail is string => Boolean(detail))
+      .join(" · ") ||
+    activeIntake.data?.notes ||
+    (activeIntake.data
+      ? "Applications are open for the upcoming intake."
+      : activeIntake.isError
+        ? "Admissions details are temporarily unavailable."
+        : "Check current application dates and how to get started.");
+  const heroLinks = [
+    {
+      to: "/academics",
+      title: "Explore programmes",
+      detail: "Business, ICT, hospitality and technical training.",
+      icon: GraduationCap,
+    },
+    {
+      to: "/admission",
+      title: activeIntake.data?.name ?? "Admissions",
+      detail: intakeDescription,
+      icon: CalendarDays,
+    },
+    {
+      to: "/contact",
+      title: "Talk to admissions",
+      detail: "Get help choosing the right next step.",
+      icon: Phone,
+    },
+  ] as const;
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -125,11 +146,12 @@ function Home() {
             decoding="async"
           />
         ))}
-        <div className="absolute inset-0 -z-10 bg-brand-deep/75" />
-        <div className="container-site grid min-h-[44rem] items-center gap-10 py-12 sm:min-h-[40rem] sm:py-14 lg:min-h-[38rem] lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,0.7fr)] lg:gap-16 lg:py-16">
-          <div className="animate-fade-up py-2 lg:py-8">
-            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">
-              Profia Institute of Professionals · Homa Bay, Kenya
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/60 via-slate-950/30 to-transparent" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/55 via-black/5 to-transparent" />
+        <div className="container-site grid min-h-[42rem] grid-rows-[1fr_auto] gap-10 pt-12 sm:min-h-[40rem] sm:gap-12 sm:pt-14 lg:min-h-[39rem]">
+          <div className="animate-fade-up flex flex-col justify-center py-6 lg:py-10">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary sm:text-sm">
+              Welcome to Profia Institute · Homa Bay
             </p>
             {activeIntake.isError && (
               <p role="status" className="mt-4 text-sm text-white/85">
@@ -138,136 +160,63 @@ function Home() {
             )}
             {heroMedia.error && (
               <p role="status" className="mt-4 text-sm text-white/85">
-                Featured slides are temporarily unavailable. Showing the default campus image.
+                Hero images from Site Media are temporarily unavailable. Showing the branded
+                background instead.
               </p>
             )}
-            <h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-tight text-white sm:text-5xl lg:text-6xl">
+            <h1 className="mt-5 max-w-6xl text-balance text-4xl font-bold uppercase leading-[1.04] tracking-tight text-white sm:text-6xl lg:text-6xl">
               <span aria-live="polite" aria-atomic="true">
-                {currentSlide.caption || hero.title}
+                {currentSlide?.caption || hero.title}
               </span>
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-7 text-white/85 sm:text-lg sm:leading-8">
               Build practical skills, earn recognised qualifications and take your next step with a
               learning community rooted in Homa Bay.
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-6">
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 to="/admission"
                 search={{}}
-                className="inline-flex items-center gap-2 text-lg font-semibold text-primary underline decoration-primary/50 underline-offset-8 transition hover:text-white"
+                className="inline-flex items-center gap-2 rounded-sm bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-lg transition hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-base"
               >
-                {hero.cta || "Apply now"} <ArrowRight className="h-5 w-5" />
+                {hero.cta || "Apply now"} <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 to="/academics"
-                className="text-base font-semibold text-white underline decoration-white/40 underline-offset-8 transition hover:decoration-primary"
+                className="inline-flex items-center gap-2 rounded-sm border border-white/55 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:border-primary hover:bg-white/10 sm:text-base"
               >
-                Explore programmes
+                Explore programmes <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
           </div>
 
-          <aside className="relative mx-auto w-full max-w-md text-white lg:ml-auto">
-            <div>
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center text-primary">
-                  <CalendarDays className="h-5 w-5" />
+          <div className="grid border-t border-white/20 bg-black/45 backdrop-blur-sm md:grid-cols-3">
+            {heroLinks.map(({ to, title, detail, icon: Icon }, index) => (
+              <Link
+                key={title}
+                to={to}
+                className={`group flex min-h-24 items-center gap-4 px-5 py-4 transition hover:bg-black/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary sm:px-6 ${
+                  index > 0 ? "border-t border-white/15 md:border-l md:border-t-0" : ""
+                }`}
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                  <Icon className="h-5 w-5" />
                 </span>
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
-                    Admissions
-                  </p>
-                  <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-white/65">
-                    Profia Institute · Homa Bay
-                  </p>
-                </div>
-              </div>
-
-              {activeIntake.data ? (
-                <>
-                  <p className="mt-6 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-100">
-                    Applications open
-                  </p>
-                  <h2 className="mt-3 text-2xl font-semibold leading-tight text-white sm:text-3xl">
-                    {activeIntake.data.name}
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-white/75">
-                    Take the next step toward a practical, career-focused qualification.
-                  </p>
-                  {(activeIntake.data.start_date || activeIntake.data.application_deadline) && (
-                    <dl className="mt-5 grid grid-cols-2 gap-6">
-                      {activeIntake.data.start_date && (
-                        <div>
-                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-white/60">
-                            Intake starts
-                          </dt>
-                          <dd className="mt-1 text-sm font-bold text-white">
-                            {new Date(
-                              `${activeIntake.data.start_date}T00:00:00`,
-                            ).toLocaleDateString("en-KE", { dateStyle: "medium" })}
-                          </dd>
-                        </div>
-                      )}
-                      {activeIntake.data.application_deadline && (
-                        <div>
-                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-white/60">
-                            Apply by
-                          </dt>
-                          <dd className="mt-1 text-sm font-bold text-white">
-                            {new Date(
-                              `${activeIntake.data.application_deadline}T00:00:00`,
-                            ).toLocaleDateString("en-KE", { dateStyle: "medium" })}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                  )}
-                  {activeIntake.data.notes && (
-                    <p className="mt-4 line-clamp-3 text-sm leading-6 text-white/75">
-                      {activeIntake.data.notes}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-primary">
-                    Find your next step
-                  </p>
-                  <h2 className="mt-3 text-2xl font-semibold leading-tight text-white sm:text-3xl">
-                    Your future starts here.
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-white/75">
-                    Explore our programmes or talk with admissions about upcoming opportunities.
-                  </p>
-                  {activeIntake.isError && (
-                    <p role="status" className="mt-3 text-xs text-white/65">
-                      Current intake information is temporarily unavailable.
-                    </p>
-                  )}
-                </>
-              )}
-
-              <div className="mt-6 flex flex-wrap items-center gap-5">
-                <Link
-                  to="/admission"
-                  search={{}}
-                  className="inline-flex items-center gap-2 font-semibold text-primary underline decoration-primary/50 underline-offset-8"
-                >
-                  Start your application <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  to="/application-status"
-                  search={{}}
-                  className="text-sm font-semibold text-white/85 underline decoration-white/40 underline-offset-8 hover:text-primary"
-                >
-                  Already applied? Track your application
-                </Link>
-              </div>
-            </div>
-          </aside>
+                <span className="min-w-0">
+                  <span className="block text-xs font-bold uppercase tracking-[0.12em] text-white sm:text-sm">
+                    {title}
+                  </span>
+                  <span className="mt-1 line-clamp-2 block text-xs leading-5 text-white/70">
+                    {detail}
+                  </span>
+                </span>
+                <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-primary transition-transform group-hover:translate-x-1" />
+              </Link>
+            ))}
+          </div>
         </div>
         {slides.length > 1 && (
-          <div className="container-site flex items-center gap-2 pb-5">
+          <div className="container-site flex items-center gap-2 py-3">
             <button
               type="button"
               aria-label="Previous hero slide"
@@ -307,6 +256,7 @@ function Home() {
         )}
       </section>
 
+      <AcademicsGrid />
       <QuickLinks />
       <TaglineReveal />
 
@@ -354,7 +304,6 @@ function Home() {
         </div>
       </section>
 
-      <AcademicsGrid />
       <Partners />
       <LatestNews />
 
@@ -553,32 +502,45 @@ function TaglineReveal() {
 function AcademicsGrid() {
   const { data, isLoading } = useSchools();
   return (
-    <section className="bg-muted/40 py-16">
+    <section className="bg-background py-12 sm:py-16">
       <div className="container-site">
-        <SectionTitle eyebrow="Academics" title="Our Schools" />
+        <SectionTitle
+          eyebrow="Learn with purpose"
+          title="Find your programme"
+          subtitle="Explore practical, career-focused training across Profia's schools."
+        />
         {isLoading ? (
           <CardGridSkeleton n={5} />
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {data?.map((s) => (
               <Link
                 key={s.id}
                 to={SCHOOL_ROUTES[s.slug] ?? "/academics"}
-                className="group relative block aspect-[3/4] overflow-hidden sm:aspect-[4/5]"
+                className="group overflow-hidden rounded-sm border border-border/70 bg-card shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
               >
-                {s.hero_image && (
+                {s.hero_image ? (
                   <img
                     src={s.hero_image}
                     alt={s.name}
                     loading="lazy"
-                    className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    className="h-48 w-full object-cover transition duration-500 group-hover:scale-[1.03]"
                   />
+                ) : (
+                  <div className="flex h-48 items-center justify-center bg-brand/5 text-primary">
+                    <GraduationCap className="h-12 w-12" />
+                  </div>
                 )}
-                <div className="absolute inset-0 bg-brand-deep/35" />
-                <div className="absolute inset-x-0 bottom-0 p-5 text-brand-foreground">
-                  <h3 className="text-lg font-bold">{s.name}</h3>
-                  <span className="mt-1 inline-flex items-center gap-1 text-sm text-primary">
-                    Explore <ArrowRight className="h-4 w-4" />
+                <div className="p-5">
+                  <h3 className="text-lg font-bold text-brand">{s.name}</h3>
+                  {s.description && (
+                    <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
+                      {s.description}
+                    </p>
+                  )}
+                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand">
+                    Explore school
+                    <ArrowRight className="h-4 w-4 text-primary transition-transform group-hover:translate-x-1" />
                   </span>
                 </div>
               </Link>

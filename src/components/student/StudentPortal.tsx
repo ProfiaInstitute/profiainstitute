@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
+  CalendarDays,
   Camera,
   CheckCircle2,
   ClipboardCheck,
@@ -15,6 +16,7 @@ import {
   GraduationCap,
   LogOut,
   Mail,
+  Newspaper,
   Video,
   Printer,
   RefreshCw,
@@ -43,6 +45,7 @@ import { PasswordResetPage } from "@/components/auth/PasswordResetPage";
 import { FeeStructureActions } from "@/components/site/FeeStructureActions";
 import { SubmissionFileDownloads } from "@/components/academics/SubmissionFileDownloads";
 import { LearningMaterialViewer } from "@/components/learning/LearningMaterialViewer";
+import { NewsletterReader } from "@/components/newsletters/NewsletterReader";
 import { LiveClassesPanel } from "@/components/learning/LiveClassesPanel";
 import {
   Sheet,
@@ -52,6 +55,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { ProfilePhotoAvatar } from "@/components/profile/ProfilePhotoAvatar";
+import { IdentityCard } from "@/components/identity/IdentityCard";
+import { getSchoolDate, isCurrentSemesterRegistrationOpen } from "@/lib/semester-registration";
 import {
   fetchProfilePhotos,
   PROFILE_PHOTO_MAX_BYTES,
@@ -68,9 +73,11 @@ type PortalSection =
   | "cats"
   | "results"
   | "fees"
+  | "semester-registration"
   | "progression"
   | "feedback"
   | "messages"
+  | "newsletters"
   | "profile";
 type Student = Tables<"students">;
 const selectClass = "h-9 rounded-md border border-input bg-background px-3 text-sm";
@@ -827,9 +834,11 @@ function StudentWorkspace({
     cats: "CATs",
     results: "My results",
     fees: "Fees & payments",
+    "semester-registration": "Semester registration",
     progression: "Course levels",
     feedback: "Course feedback",
     messages: "Messages",
+    newsletters: "Newsletters",
     profile: "My profile",
   };
   const links: { id: PortalSection; title: string; icon: typeof BookOpen }[] = [
@@ -841,9 +850,11 @@ function StudentWorkspace({
     { id: "cats", title: "CATs", icon: ClipboardCheck },
     { id: "results", title: "Results", icon: FileText },
     { id: "fees", title: "Fees", icon: Wallet },
+    { id: "semester-registration", title: "Semester registration", icon: CalendarDays },
     { id: "progression", title: "Levels & units", icon: GraduationCap },
     { id: "feedback", title: "Feedback", icon: ClipboardCheck },
     { id: "messages", title: "Messages", icon: Mail },
+    { id: "newsletters", title: "Newsletters", icon: Newspaper },
     { id: "profile", title: "My profile", icon: UserRound },
   ];
   const onlineOnly = student.study_mode === "online";
@@ -855,9 +866,11 @@ function StudentWorkspace({
         "online",
         "elearning",
         "fees",
+        "semester-registration",
         "progression",
         "feedback",
         "messages",
+        "newsletters",
         "profile",
       ].includes(id),
   );
@@ -875,9 +888,10 @@ function StudentWorkspace({
         "progression",
         "feedback",
         "messages",
+        "newsletters",
       ],
     },
-    { title: "Account", ids: ["fees", "profile"] },
+    { title: "Account", ids: ["fees", "semester-registration", "profile"] },
   ];
   const visibleGroups = linkGroups
     .map((group) => ({
@@ -886,8 +900,8 @@ function StudentWorkspace({
     }))
     .filter((group) => group.ids.length > 0);
   const mobileLinks: PortalSection[] = onlineOnly
-    ? ["overview", "online", "fees"]
-    : ["overview", "online", "assignments", "fees"];
+    ? ["overview", "online", "newsletters", "fees"]
+    : ["overview", "online", "newsletters", "fees"];
   const mobileLabels: Partial<Record<PortalSection, string>> = {
     overview: "Home",
     online: "Courses",
@@ -942,6 +956,8 @@ function StudentWorkspace({
               onSection(
                 category === "messages"
                   ? "messages"
+                   : category === "newsletters"
+                     ? "newsletters"
                   : category === "student_feedback"
                     ? "feedback"
                     : category === "admission"
@@ -1112,6 +1128,9 @@ function StudentWorkspace({
                 userId={userId}
               />
             )}
+            {section === "semester-registration" && (
+              <StudentSemesterRegistration student={student} />
+            )}
             {section === "progression" && (
               <StudentProgressionSection
                 student={student}
@@ -1122,6 +1141,7 @@ function StudentWorkspace({
             {section === "messages" && (
               <StudentMessagesSection studentId={student.id} userId={userId} />
             )}
+            {section === "newsletters" && <NewsletterReader role="student" />}
             {section === "profile" && (
               <ProfileSection
                 student={student}
@@ -3768,6 +3788,146 @@ function FeesSection({
   );
 }
 
+function StudentSemesterRegistration({ student }: { student: Student }) {
+  const queryClient = useQueryClient();
+  const calendarQuery = useQuery({
+    queryKey: ["student", "current-academic-term"],
+    queryFn: async () => {
+      const { data: term, error: termError } = await supabase
+        .from("academic_terms")
+        .select("id,academic_year_id,name,semester_number,starts_on,ends_on,is_current")
+        .eq("is_current", true)
+        .maybeSingle();
+      if (termError) throw termError;
+      if (!term) return null;
+      const { data: year, error: yearError } = await supabase
+        .from("academic_years")
+        .select("name")
+        .eq("id", term.academic_year_id)
+        .maybeSingle();
+      if (yearError) throw yearError;
+      return { ...term, academic_year_name: year?.name ?? "Academic year" };
+    },
+  });
+  const registrationsQuery = useQuery({
+    queryKey: ["student", "semester-registrations", student.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("student_semester_registrations")
+        .select("*")
+        .eq("student_id", student.id)
+        .order("registered_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+  });
+  const registerMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc("register_for_current_semester");
+      if (error) throw error;
+      if (!data) throw new Error("The registration did not return a confirmation.");
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("Semester registration confirmed");
+      await queryClient.invalidateQueries({
+        queryKey: ["student", "semester-registrations", student.id],
+      });
+    },
+    onError: (error: Error) =>
+      toast.error("Could not register for the semester", { description: error.message }),
+  });
+
+  if (calendarQuery.isLoading || registrationsQuery.isLoading)
+    return <p className="text-sm text-muted-foreground">Loading semester registration…</p>;
+  if (calendarQuery.error || registrationsQuery.error) {
+    const error = calendarQuery.error ?? registrationsQuery.error;
+    return (
+      <p
+        role="alert"
+        className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
+      >
+        Could not load semester registration: {error?.message}
+      </p>
+    );
+  }
+
+  const term = calendarQuery.data ?? null;
+  const withinDates = isCurrentSemesterRegistrationOpen(term);
+  const existingRegistration = term
+    ? registrationsQuery.data?.find((registration) => registration.academic_term_id === term.id)
+    : undefined;
+
+  return (
+    <section className="space-y-5 rounded-xl border bg-card p-5 shadow-card">
+      <div>
+        <h2 className="font-semibold text-brand">Semester registration</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Register for the current semester configured by the Institute. Registration is available
+          only during its published dates.
+        </p>
+      </div>
+      {term ? (
+        <div className="rounded-lg border bg-cream p-4">
+          <p className="font-semibold text-brand">
+            {term.name} · {term.academic_year_name}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Semester {term.semester_number ?? "not configured"} · {term.starts_on} – {term.ends_on}
+          </p>
+          {existingRegistration ? (
+            <p className="mt-3 text-sm font-medium text-success">
+              You are registered. Confirmation:{" "}
+              {new Date(existingRegistration.registered_at).toLocaleDateString()}
+            </p>
+          ) : student.status !== "active" ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Only active student records can register for a semester.
+            </p>
+          ) : withinDates ? (
+            <Button
+              className="mt-3"
+              disabled={registerMutation.isPending}
+              onClick={() => registerMutation.mutate()}
+            >
+              {registerMutation.isPending ? "Registering…" : "Register for this semester"}
+            </Button>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Registration is closed. Check back during the current semester dates.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+          No current semester has been configured by the academic office.
+        </p>
+      )}
+      {registrationsQuery.data && registrationsQuery.data.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold">Your registration history</h3>
+          <ul className="mt-2 divide-y">
+            {registrationsQuery.data.map((registration) => (
+              <li
+                key={registration.id}
+                className="flex flex-wrap justify-between gap-2 py-2 text-sm"
+              >
+                <span>
+                  Semester {registration.semester_number} · {registration.term_name} ·{" "}
+                  {registration.academic_year_name}
+                </span>
+                <span className="text-muted-foreground">
+                  {new Date(registration.registered_at).toLocaleDateString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ProfileSection({
   student,
   userId,
@@ -3787,6 +3947,7 @@ function ProfileSection({
   const [address, setAddress] = useState(student.address ?? "");
   const [busy, setBusy] = useState(false);
   const [whatsappConsentBusy, setWhatsappConsentBusy] = useState(false);
+  const [smsConsentBusy, setSmsConsentBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
@@ -3799,7 +3960,7 @@ function ProfileSection({
       return;
     }
     if (file.size > PROFILE_PHOTO_MAX_BYTES) {
-      toast.error("Profile photos must be 3 MB or smaller.");
+      toast.error("Profile photos must be 5 MB or smaller.");
       return;
     }
 
@@ -3902,6 +4063,22 @@ function ProfileSection({
     );
     refresh();
   }
+  async function updateSmsNotificationsConsent(category: "system" | "learning", enabled: boolean) {
+    setSmsConsentBusy(true);
+    const { error } = await supabase.rpc("update_my_sms_notifications_consent", {
+      _category: category,
+      _enabled: enabled,
+    });
+    setSmsConsentBusy(false);
+    if (error) {
+      toast.error("Could not update SMS preferences", { description: error.message });
+      return;
+    }
+    toast.success(
+      enabled ? `SMS ${category} notifications enabled` : `SMS ${category} notifications stopped`,
+    );
+    refresh();
+  }
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
       <form onSubmit={save} className="space-y-4 rounded-xl border bg-card p-5 shadow-card">
@@ -3913,7 +4090,7 @@ function ProfileSection({
           />
           <div className="min-w-0 flex-1">
             <h2 className="font-semibold text-brand">Profile photo</h2>
-            <p className="mt-1 text-xs text-muted-foreground">JPG, PNG or WebP · up to 3 MB</p>
+            <p className="mt-1 text-xs text-muted-foreground">JPG, PNG or WebP · up to 5 MB</p>
             {photoError && (
               <p role="alert" className="mt-1 text-xs text-destructive">
                 Could not load profile photo: {photoError.message}
@@ -4009,6 +4186,48 @@ function ProfileSection({
         </label>
       </section>
       <section className="h-fit rounded-xl border bg-card p-5 shadow-card">
+        <h2 className="font-semibold text-brand">SMS learning updates</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Optionally receive SMS notifications about new learning materials, assignments, and CATs.
+          Email and WhatsApp preferences are not affected.
+        </p>
+        <label className="mt-4 flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={student.sms_learning_opt_in}
+            disabled={smsConsentBusy || (!student.phone && !student.sms_learning_opt_in)}
+            onChange={(event) =>
+              void updateSmsNotificationsConsent("learning", event.target.checked)
+            }
+          />
+          <span>
+            I agree to receive optional SMS learning updates at{" "}
+            {student.phone || "the phone number in my profile"}.
+          </span>
+        </label>
+      </section>
+      <section className="h-fit rounded-xl border bg-card p-5 shadow-card">
+        <h2 className="font-semibold text-brand">SMS system notifications</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Optionally receive SMS reminders about fees, course progression, and other student account
+          updates. Email notifications remain unchanged.
+        </p>
+        <label className="mt-4 flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={student.sms_notifications_opt_in}
+            disabled={smsConsentBusy || (!student.phone && !student.sms_notifications_opt_in)}
+            onChange={(event) => void updateSmsNotificationsConsent("system", event.target.checked)}
+          />
+          <span>
+            I agree to receive optional SMS system notifications at{" "}
+            {student.phone || "the phone number in my profile"}.
+          </span>
+        </label>
+      </section>
+      <section className="h-fit rounded-xl border bg-card p-5 shadow-card">
         <h2 className="font-semibold text-brand">Student record</h2>
         <dl className="mt-4 space-y-3 text-sm">
           {[
@@ -4028,6 +4247,36 @@ function ProfileSection({
           For corrections to your name, email or national ID, contact the registrar.
         </p>
       </section>
+      {student.identity_card_published ? (
+        <section className="space-y-4 rounded-xl border bg-card p-5 shadow-card lg:col-span-2">
+          <div>
+            <h2 className="font-semibold text-brand">My student identity card</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              View both sides of your school ID. Download the front and back as separate PNG images
+              or a two-page, print-ready PDF.
+            </p>
+          </div>
+          <IdentityCard
+            identityType="student"
+            name={[student.first_name, student.middle_name, student.last_name]
+              .filter(Boolean)
+              .join(" ")}
+            identityNumber={student.student_number}
+            role="Student"
+            photoUrl={photo?.url}
+          />
+        </section>
+      ) : (
+        <section
+          className="rounded-xl border bg-card p-5 shadow-card lg:col-span-2"
+          aria-label="Student identity card"
+        >
+          <h2 className="font-semibold text-brand">Student identity card</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Your identity card will appear here after the registrar publishes it.
+          </p>
+        </section>
+      )}
     </div>
   );
 }

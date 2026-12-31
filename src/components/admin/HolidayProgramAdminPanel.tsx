@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { CalendarDays, Layers3, Settings, UsersRound } from "lucide-react";
+import { ModuleNavigation } from "@/components/admin/ModuleNavigation";
 import type { Tables } from "@/integrations/supabase/types";
 import { formatKES } from "@/lib/site";
 
@@ -28,6 +30,7 @@ export function HolidayProgramAdminPanel() {
   const [moduleDraft, setModuleDraft] = useState<Module | null>(null);
   const [periodDraft, setPeriodDraft] = useState<Period | null>(null);
   const [trackDraft, setTrackDraft] = useState<Partial<Track>>({});
+  const [activeProgramView, setActiveProgramView] = useState("settings");
   const moduleFormRef = useRef<HTMLFormElement>(null);
 
   const tracksQuery = useQuery({
@@ -281,7 +284,24 @@ export function HolidayProgramAdminPanel() {
         ))}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <ModuleNavigation
+        label="Holiday program views"
+        activeId={activeProgramView}
+        items={[
+          { id: "settings", label: "Program settings", icon: Settings },
+          { id: "periods", label: "Periods", icon: CalendarDays },
+          { id: "modules", label: "Modules", icon: Layers3 },
+          { id: "registrations", label: "Registrations", icon: UsersRound },
+        ]}
+        onSelect={(id) => {
+          setActiveProgramView(id);
+          document
+            .getElementById(`holiday-${id}`)
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+
+      <div id="holiday-settings" className="scroll-mt-28 grid gap-6 xl:grid-cols-2">
         <form
           className="space-y-4 rounded-xl border bg-card p-5 shadow-card"
           onSubmit={(event) => {
@@ -495,7 +515,10 @@ export function HolidayProgramAdminPanel() {
         </div>
       </div>
 
-      <section className="space-y-4 rounded-xl border bg-card p-5 shadow-card">
+      <section
+        id="holiday-modules"
+        className="scroll-mt-28 space-y-4 rounded-xl border bg-card p-5 shadow-card"
+      >
         <div>
           <h2 className="font-semibold text-brand">Modules offered in a period</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -550,7 +573,7 @@ export function HolidayProgramAdminPanel() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section id="holiday-registrations" className="scroll-mt-28 space-y-4">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-brand">
@@ -628,8 +651,9 @@ function PeriodEditor({
 }) {
   return (
     <form
+      id="holiday-periods"
       key={periodDraft?.id ?? "new"}
-      className="space-y-3 rounded-xl border bg-card p-5 shadow-card"
+      className="scroll-mt-28 space-y-3 rounded-xl border bg-card p-5 shadow-card"
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;

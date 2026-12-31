@@ -52,13 +52,9 @@ const maxDocumentSize = 5 * 1024 * 1024;
 const acceptedDocumentTypes = new Set(["application/pdf", "image/jpeg", "image/png"]);
 const admissionFeeAmount = 1000;
 
-type AdmissionPaymentTarget =
-  | { applicationId: string; token: string }
-  | { applicationNumber: string; contact: string };
-
-async function initiateAdmissionFeePayment(target: AdmissionPaymentTarget, phone: string) {
+async function initiateAdmissionFeePayment(applicationId: string, token: string, phone: string) {
   const { data, error } = await supabase.functions.invoke("create-admission-payment", {
-    body: { ...target, phone },
+    body: { applicationId, token, phone },
   });
   if (error) throw error;
   if (!data || typeof data !== "object" || Array.isArray(data))
@@ -119,6 +115,8 @@ export function OnlineApplication({
   const [applicationNumber, setApplicationNumber] = useState("");
   const [whatsappStatusOptIn, setWhatsappStatusOptIn] = useState(false);
   const [whatsappConsentSaveError, setWhatsappConsentSaveError] = useState("");
+  const [smsStatusOptIn, setSmsStatusOptIn] = useState(false);
+  const [smsConsentSaveError, setSmsConsentSaveError] = useState("");
   const [selectedUnitIds, setSelectedUnitIds] = useState<string[]>([]);
   const [submittedApplication, setSubmittedApplication] = useState<SubmittedApplication | null>(
     null,
@@ -270,6 +268,21 @@ export function OnlineApplication({
     } else if (whatsappStatusOptIn) {
       setWhatsappConsentSaveError("Your application verification details were unavailable.");
     }
+    if (smsStatusOptIn && applicationId && uploadToken) {
+      const { error: consentError } = await supabase.rpc("set_application_sms_consent", {
+        _application_id: applicationId,
+        _token: uploadToken,
+        _enabled: true,
+      });
+      if (consentError) {
+        setSmsConsentSaveError(consentError.message);
+        toast.error("Application received, but SMS consent could not be saved", {
+          description: consentError.message,
+        });
+      }
+    } else if (smsStatusOptIn) {
+      setSmsConsentSaveError("Your application verification details were unavailable.");
+    }
     if (applicationId && uploadToken) {
       const { error: unitsError } = await supabase.rpc("save_application_unit_selections", {
         _application_id: applicationId,
@@ -309,10 +322,8 @@ export function OnlineApplication({
     setAdmissionFeeMessage("");
     try {
       const response = await initiateAdmissionFeePayment(
-        {
-          applicationId: submittedApplication.id,
-          token: submittedApplication.token,
-        },
+        submittedApplication.id,
+        submittedApplication.token,
         admissionFeePhone.trim(),
       );
       const message =
@@ -479,6 +490,16 @@ export function OnlineApplication({
         {whatsappConsentSaveError && (
           <p role="alert" className="mt-2 text-xs text-destructive">
             WhatsApp opt-in was not recorded: {whatsappConsentSaveError}
+          </p>
+        )}
+        {smsStatusOptIn && !smsConsentSaveError && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Your opt-in to SMS application updates has been recorded.
+          </p>
+        )}
+        {smsConsentSaveError && (
+          <p role="alert" className="mt-2 text-xs text-destructive">
+            SMS opt-in was not recorded: {smsConsentSaveError}
           </p>
         )}
       </section>
@@ -910,6 +931,18 @@ export function OnlineApplication({
           application status. I can withdraw this consent by contacting admissions.
         </span>
       </label>
+      <label className="flex items-start gap-3 rounded-lg border p-4 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={smsStatusOptIn}
+          onChange={(event) => setSmsStatusOptIn(event.target.checked)}
+        />
+        <span>
+          I agree to receive optional SMS messages at the phone number above about my application
+          status. I can withdraw this consent by contacting admissions.
+        </span>
+      </label>
       <Button
         type="submit"
         disabled={submitting || !options.data?.courses.length}
@@ -952,7 +985,11 @@ export function ApplicationStatusLookup({ initialNumber }: { initialNumber?: str
   }
 
   async function payAdmissionFee() {
-    if (!result) {
+    const applicationId =
+      result && typeof result["application_id"] === "string" ? result["application_id"] : "";
+    const token =
+      result && typeof result["upload_token"] === "string" ? result["upload_token"] : "";
+    if (!applicationId || !token) {
       setAdmissionFeeMessage("Application verification details are unavailable.");
       return;
     }
@@ -964,10 +1001,8 @@ export function ApplicationStatusLookup({ initialNumber }: { initialNumber?: str
     setAdmissionFeeMessage("");
     try {
       const response = await initiateAdmissionFeePayment(
-        {
-          applicationNumber: number.trim(),
-          contact: contact.trim(),
-        },
+        applicationId,
+        token,
         admissionFeePhone.trim(),
       );
       setAdmissionFeeMessage(

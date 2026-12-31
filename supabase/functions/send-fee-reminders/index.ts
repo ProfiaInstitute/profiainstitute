@@ -1,6 +1,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkStaffMfa } from "../_shared/staff-mfa.ts";
 import { brandedEmailText, wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
+import {
+  hashMobileSasaPhone,
+  MobileSasaSendError,
+  sendMobileSasaSms,
+} from "../_shared/mobilesasa.ts";
 import { sendTransactionalWhatsApp } from "../_shared/whatsapp.ts";
 
 const corsHeaders = {
@@ -23,6 +28,7 @@ type Student = {
   email: string;
   phone: string | null;
   whatsapp_notifications_opt_in: boolean;
+  sms_notifications_opt_in: boolean;
 };
 
 Deno.serve(async (request: Request) => {
@@ -116,13 +122,15 @@ Deno.serve(async (request: Request) => {
   let skipped = 0;
   let whatsappSent = 0;
   let whatsappFailed = 0;
+  let smsSent = 0;
+  let smsFailed = 0;
   const errors: string[] = [];
 
   for (const studentId of studentIds as string[]) {
     const { data: student, error: studentError } = await supabase
       .from("students")
       .select(
-        "id,student_number,first_name,middle_name,last_name,email,phone,whatsapp_notifications_opt_in",
+        "id,student_number,first_name,middle_name,last_name,email,phone,whatsapp_notifications_opt_in,sms_notifications_opt_in",
       )
       .eq("id", studentId)
       .maybeSingle();
@@ -289,10 +297,64 @@ Deno.serve(async (request: Request) => {
         );
       }
     }
+
+    if (student.sms_notifications_opt_in) {
+      const trackingId = `fee-${auditEntry.id}`;
+      let recipientHash: string;
+      try {
+        recipientHash = await hashMobileSasaPhone(student.phone ?? "");
+      } catch (error) {
+        smsFailed += 1;
+        errors.push(`${student.student_number}: SMS mobile number is invalid.`);
+        console.error(
+          `Fee reminder SMS has an invalid number for ${student.student_number}:`,
+          error instanceof Error ? error.message : String(error),
+        );
+        continue;
+      }
+      const { error: logError } = await supabase.from("sms_delivery_logs").insert({
+        tracking_id: trackingId,
+        recipient_hash: recipientHash,
+        category: "fee_reminder",
+        status: "queued",
+      });
+      if (logError && logError.code !== "23505") {
+        smsFailed += 1;
+        errors.push(`${student.student_number}: could not record SMS delivery.`);
+        console.error("Could not record fee reminder SMS:", logError.message);
+        continue;
+      }
+      try {
+        const sms = await sendMobileSasaSms({
+          phone: student.phone ?? "",
+          message: "Profia Institute fee reminder: sign in to review your fee account and payment details.",
+          trackingId,
+          callbackUrl: Deno.env.get("MOBILESASA_DLR_CALLBACK_URL") ?? undefined,
+        });
+        smsSent += 1;
+        const { error: updateError } = await supabase
+          .from("sms_delivery_logs")
+          .update({
+            provider_reference: sms.messageId,
+            sms_parts: sms.cost,
+          })
+          .eq("tracking_id", trackingId);
+        if (updateError) {
+          console.error("Could not link fee reminder SMS delivery report:", updateError.message);
+        }
+      } catch (error) {
+        smsFailed += 1;
+        const reason = error instanceof Error ? error.message : "SMS delivery failed.";
+        const status = error instanceof MobileSasaSendError && error.uncertain ? "uncertain" : "failed";
+        await supabase.from("sms_delivery_logs").update({ status }).eq("tracking_id", trackingId);
+        errors.push(`${student.student_number}: SMS delivery failed.`);
+        console.error(`Fee reminder SMS failed for ${student.student_number}:`, reason);
+      }
+    }
   }
 
   return json(
-    { sent, failed, skipped, whatsappSent, whatsappFailed, errors: errors.slice(0, 10) },
+    { sent, failed, skipped, whatsappSent, whatsappFailed, smsSent, smsFailed, errors: errors.slice(0, 10) },
     200,
   );
 });

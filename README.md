@@ -2056,7 +2056,49 @@ For an email-only learning-notification schedule, include the
 `LEARNING_NOTIFICATIONS_CRON_SECRET` Edge Function secret. Use that secret as
 the bearer authorization and send the service-role key in the `apikey` header.
 This limits the worker to CAT, assignment, and result emails; it leaves
-WhatsApp rows and the separate admissions queue untouched.
+WhatsApp/SMS rows and the separate admissions queue untouched.
+
+### SMS notifications through Mobile Sasa
+
+Apply `drizzle/migrations/0095_mobilesasa_sms.sql` after the preceding
+migrations. SMS preferences default to off. Students can separately opt in to
+learning updates and system reminders from their profile; applicants can opt in
+to application-status messages on the application form; staff can opt in to
+system alerts from the admin workspace. Admin SMS campaigns can target opted-in
+students/staff or manually entered Kenyan mobile numbers. For custom numbers,
+the Super Admin must confirm each selected recipient consented and has not
+opted out; custom numbers are not added to student or staff records. Email and
+WhatsApp preferences and delivery remain independent.
+
+Staff MFA sends one one-time code to the channel selected for that sign-in:
+the confirmed email or the profile mobile number. Only that code is required;
+the channel choice is not saved between sign-ins. Successful SMS verification
+confirms possession of the mobile number. Changing the staff mobile number
+invalidates active MFA sessions and requires verification again.
+
+Apply `drizzle/migrations/0096_staff_mfa_delivery_channel.sql` before deploying
+the updated `staff-email-mfa` function. Deploy `staff-email-mfa`,
+`send-sms-campaigns`,
+`mobilesasa-delivery-report`, and the updated
+`send-application-notifications`, `send-fee-reminders`,
+`send-student-progression-followups`, `send-regulatory-deadline-reminders`, and
+`system-health-alerts` Edge Functions. Store `MOBILESASA_API_TOKEN`,
+`MOBILESASA_SENDER_ID`, and `MOBILESASA_WEBHOOK_SECRET` as Supabase Edge
+Function secrets. Optionally set `MOBILESASA_DLR_CALLBACK_URL` to
+`https://<project-ref>.supabase.co/functions/v1/mobilesasa-delivery-report`;
+otherwise configure that HTTPS endpoint as the account-level delivery-report
+callback in Mobile Sasa. Never put provider credentials in browser code,
+application settings, or source control.
+
+The sender ID must be approved on the Mobile Sasa account and be no longer than
+12 characters. For staff MFA, use a transactional sender configured to permit
+repeated codes. Delivery-report
+webhooks are signature-checked and deduplicated; a provider response of
+`0200 Accepted` means queued, not delivered. Delivery outcomes are reconciled
+from webhooks. Mobile Sasa trial-account restrictions still apply; code cannot
+bypass provider limits on sending to numbers outside the account's approved
+recipients. SMS messages are intentionally short and avoid including fee
+amounts or other sensitive account details.
 
 To bootstrap the first Super Admin:
 
@@ -2498,6 +2540,25 @@ dates, add semesters or terms within those dates, and mark the current year and
 term. Term date ranges are validated against the parent academic year.
 Facilitator evaluation periods now use a configured academic term.
 
+### Identity cards and semester registration
+
+Apply `drizzle/migrations/0093_identity_cards_and_semester_registration.sql` after
+the preceding schema migrations, then apply
+`drizzle/migrations/0094_student_identity_card_publication.sql`. Administrators
+can preview student identity cards in each student's full record and publish or
+hide them from the student portal. Students can view and download front/back PNG
+images or a two-page, portrait PDF sized at 54 × 85.6 mm only after publication.
+Super Admins can preview and download staff identity cards from
+**Admin → Human resources → Employees**. Staff cards use the employee's
+institutional job title as their position, not their system account roles.
+Cards use the configured Institute logo, Profia colours, profile photo when
+available, ID, name, academic year, and Institute contact details.
+
+Admins select a first, second, or third semester when configuring a calendar
+term. Active students can self-register once for the current term during its
+configured dates. The calendar shows the registration count for each term, and
+students can review their registration history in **Semester registration**.
+
 The staff dashboard keyword search runs only after a form submission (Enter or
 the Search button), requires at least three letters or numbers, and returns at
 most 60 results. It searches directory, admissions, academic, finance, content,
@@ -2529,6 +2590,36 @@ the update. Also set the production **Site URL** and allowed redirect URLs under
 available at `https://www.profiainstitute.com/images/logo.png`. Template changes in this repository do not alter
 the hosted project's email branding until its configuration is pushed (or the
 templates are pasted into the Supabase dashboard).
+
+### Newsletters and instant notifications
+
+Apply `drizzle/migrations/0101_newsletters_and_push_notifications.sql` in the
+project's migration order, then deploy the `newsletters` Supabase Edge Function.
+It enables private newsletter uploads (PDF, DOC, DOCX, and TXT up to 5 MB),
+audience-targeted portal reading, read receipts, and signed document links.
+Super Admins and the System Owner can publish to students, facilitators, staff,
+or all eligible portal accounts.
+
+For browser push, set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and
+`VAPID_SUBJECT` as Edge Function secrets. Do not commit the private key or put
+it in a `VITE_*` variable. Users must explicitly enable browser alerts in their
+portal; the browser stores a push subscription for that signed-in account.
+Newsletter publication sends a push alert to enrolled subscriptions.
+
+To push other in-app notification inserts while the portal is closed, also set
+`PUSH_WEBHOOK_SECRET` as an Edge Function secret and create a Supabase Database
+Webhook for `INSERT` on `public.notifications`. Point it to
+`https://<project-ref>.supabase.co/functions/v1/newsletters` and add the
+`x-push-webhook-secret: <same-secret>` header. The function verifies this
+secret, sends to the notification owner's saved subscriptions, and skips
+newsletter notifications to avoid sending them twice. Without this webhook,
+other notifications update in real time only while the portal is open.
+
+Push requires HTTPS, a supported browser, user permission, working push-service
+connectivity, and valid VAPID secrets. App icon badges depend on browser and
+platform support; the portal's notification badge always shows the unread count.
+This uses standards-based Web Push and does not replicate WhatsApp's
+proprietary push infrastructure.
 
 ## Vercel Web Analytics
 

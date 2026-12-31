@@ -16,7 +16,7 @@ describe("CommunicationsPanel", () => {
     window.confirm = vi.fn(() => true);
   });
 
-  it("requires a recipient preview and confirmation before sending the holiday message", async () => {
+  it("requires a recipient preview and confirmation before sending the New Year message", async () => {
     invoke.mockResolvedValueOnce({
       data: {
         recipientCount: 2,
@@ -62,8 +62,8 @@ describe("CommunicationsPanel", () => {
           audience: "staff",
           expectedRecipientCount: 2,
           recipientIds: ["staff-1", "staff-2"],
-          theme: "christmas",
-          subject: "Christmas Greetings and Best Wishes for 2027",
+          theme: "school",
+          subject: "January 2027 Trimester Opening — Tuesday, 5th January 2027",
           message: expect.stringContaining("Yours sincerely,\nManagement\nProfia Institute"),
         }),
       }),

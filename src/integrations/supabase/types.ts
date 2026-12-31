@@ -54,6 +54,7 @@ export type Database = {
           id: string;
           is_current: boolean;
           name: string;
+          semester_number: number | null;
           starts_on: string;
           updated_at: string;
         },
@@ -65,8 +66,29 @@ export type Database = {
           id?: string;
           is_current?: boolean;
           name: string;
+          semester_number?: number | null;
           starts_on: string;
           updated_at?: string;
+        }
+      >;
+      student_semester_registrations: TableShape<
+        {
+          academic_term_id: string;
+          academic_year_name: string;
+          id: string;
+          registered_at: string;
+          semester_number: number;
+          student_id: string;
+          term_name: string;
+        },
+        {
+          academic_term_id: string;
+          academic_year_name: string;
+          id?: string;
+          registered_at?: string;
+          semester_number: number;
+          student_id: string;
+          term_name: string;
         }
       >;
       announcements: {
@@ -266,6 +288,9 @@ export type Database = {
           phone: string;
           previous_training: string | null;
           school_id: string | null;
+          sms_status_opt_in: boolean;
+          sms_status_opt_in_at: string | null;
+          sms_status_opt_out_at: string | null;
           special_requirements: string | null;
           status: Database["public"]["Enums"]["application_status"];
           study_mode: Database["public"]["Enums"]["study_mode"];
@@ -300,6 +325,9 @@ export type Database = {
           phone: string;
           previous_training?: string | null;
           school_id?: string | null;
+          sms_status_opt_in?: boolean;
+          sms_status_opt_in_at?: string | null;
+          sms_status_opt_out_at?: string | null;
           special_requirements?: string | null;
           status?: Database["public"]["Enums"]["application_status"];
           study_mode?: Database["public"]["Enums"]["study_mode"];
@@ -334,6 +362,9 @@ export type Database = {
           phone?: string;
           previous_training?: string | null;
           school_id?: string | null;
+          sms_status_opt_in?: boolean;
+          sms_status_opt_in_at?: string | null;
+          sms_status_opt_out_at?: string | null;
           special_requirements?: string | null;
           status?: Database["public"]["Enums"]["application_status"];
           study_mode?: Database["public"]["Enums"]["study_mode"];
@@ -933,6 +964,11 @@ export type Database = {
           progress: number;
           status: string;
           student_id: string;
+          sms_attempts: number;
+          sms_last_error: string | null;
+          sms_next_attempt_at: string;
+          sms_sent_at: string | null;
+          sms_status: string;
           updated_at: string;
         };
         Insert: {
@@ -947,6 +983,11 @@ export type Database = {
           progress?: number;
           status?: string;
           student_id: string;
+          sms_attempts?: number;
+          sms_last_error?: string | null;
+          sms_next_attempt_at?: string;
+          sms_sent_at?: string | null;
+          sms_status?: string;
           updated_at?: string;
         };
         Update: {
@@ -961,6 +1002,11 @@ export type Database = {
           progress?: number;
           status?: string;
           student_id?: string;
+          sms_attempts?: number;
+          sms_last_error?: string | null;
+          sms_next_attempt_at?: string;
+          sms_sent_at?: string | null;
+          sms_status?: string;
           updated_at?: string;
         };
         Relationships: [
@@ -1617,6 +1663,68 @@ export type Database = {
         };
         Relationships: [];
       };
+      newsletters: TableShape<
+        {
+          audience: string;
+          body: string;
+          created_at: string;
+          created_by: string | null;
+          file_name: string | null;
+          file_path: string | null;
+          file_type: string | null;
+          id: string;
+          published_at: string | null;
+          title: string;
+          updated_at: string;
+        },
+        {
+          audience: string;
+          body?: string;
+          created_at?: string;
+          created_by?: string | null;
+          file_name?: string | null;
+          file_path?: string | null;
+          file_type?: string | null;
+          id?: string;
+          published_at?: string | null;
+          title: string;
+          updated_at?: string;
+        }
+      >;
+      newsletter_reads: TableShape<
+        {
+          newsletter_id: string;
+          read_at: string;
+          user_id: string;
+        },
+        {
+          newsletter_id: string;
+          read_at?: string;
+          user_id: string;
+        }
+      >;
+      web_push_subscriptions: TableShape<
+        {
+          auth: string;
+          created_at: string;
+          endpoint: string;
+          id: string;
+          p256dh: string;
+          updated_at: string;
+          user_agent: string | null;
+          user_id: string;
+        },
+        {
+          auth: string;
+          created_at?: string;
+          endpoint: string;
+          id?: string;
+          p256dh: string;
+          updated_at?: string;
+          user_agent?: string | null;
+          user_id: string;
+        }
+      >;
       payments: {
         Row: {
           amount: number;
@@ -1939,6 +2047,11 @@ export type Database = {
           full_name: string | null;
           id: string;
           phone: string | null;
+          sms_notifications_opt_in: boolean;
+          sms_notifications_opt_in_at: string | null;
+          sms_notifications_opt_out_at: string | null;
+          sms_phone_verified_at: string | null;
+          sms_verified_phone: string | null;
           updated_at: string;
           whatsapp_notifications_opt_in: boolean;
           whatsapp_notifications_opt_in_at: string | null;
@@ -1951,6 +2064,11 @@ export type Database = {
           full_name?: string | null;
           id: string;
           phone?: string | null;
+          sms_notifications_opt_in?: boolean;
+          sms_notifications_opt_in_at?: string | null;
+          sms_notifications_opt_out_at?: string | null;
+          sms_phone_verified_at?: string | null;
+          sms_verified_phone?: string | null;
           updated_at?: string;
           whatsapp_notifications_opt_in?: boolean;
           whatsapp_notifications_opt_in_at?: string | null;
@@ -1963,6 +2081,11 @@ export type Database = {
           full_name?: string | null;
           id?: string;
           phone?: string | null;
+          sms_notifications_opt_in?: boolean;
+          sms_notifications_opt_in_at?: string | null;
+          sms_notifications_opt_out_at?: string | null;
+          sms_phone_verified_at?: string | null;
+          sms_verified_phone?: string | null;
           updated_at?: string;
           whatsapp_notifications_opt_in?: boolean;
           whatsapp_notifications_opt_in_at?: string | null;
@@ -2633,6 +2756,7 @@ export type Database = {
           first_name: string;
           gender: string | null;
           id: string;
+          identity_card_published: boolean;
           intake_id: string | null;
           kasneb_number: string | null;
           level_id: string | null;
@@ -2640,6 +2764,12 @@ export type Database = {
           middle_name: string | null;
           national_id: string | null;
           phone: string | null;
+          sms_learning_opt_in: boolean;
+          sms_learning_opt_in_at: string | null;
+          sms_learning_opt_out_at: string | null;
+          sms_notifications_opt_in: boolean;
+          sms_notifications_opt_in_at: string | null;
+          sms_notifications_opt_out_at: string | null;
           status: string;
           student_number: string;
           study_mode: Database["public"]["Enums"]["study_mode"];
@@ -2666,6 +2796,7 @@ export type Database = {
           first_name: string;
           gender?: string | null;
           id?: string;
+          identity_card_published?: boolean;
           intake_id?: string | null;
           kasneb_number?: string | null;
           level_id?: string | null;
@@ -2673,6 +2804,12 @@ export type Database = {
           middle_name?: string | null;
           national_id?: string | null;
           phone?: string | null;
+          sms_learning_opt_in?: boolean;
+          sms_learning_opt_in_at?: string | null;
+          sms_learning_opt_out_at?: string | null;
+          sms_notifications_opt_in?: boolean;
+          sms_notifications_opt_in_at?: string | null;
+          sms_notifications_opt_out_at?: string | null;
           status?: string;
           student_number: string;
           study_mode?: Database["public"]["Enums"]["study_mode"];
@@ -2699,6 +2836,7 @@ export type Database = {
           first_name?: string;
           gender?: string | null;
           id?: string;
+          identity_card_published?: boolean;
           intake_id?: string | null;
           kasneb_number?: string | null;
           level_id?: string | null;
@@ -2706,6 +2844,12 @@ export type Database = {
           middle_name?: string | null;
           national_id?: string | null;
           phone?: string | null;
+          sms_learning_opt_in?: boolean;
+          sms_learning_opt_in_at?: string | null;
+          sms_learning_opt_out_at?: string | null;
+          sms_notifications_opt_in?: boolean;
+          sms_notifications_opt_in_at?: string | null;
+          sms_notifications_opt_out_at?: string | null;
           status?: string;
           student_number?: string;
           study_mode?: Database["public"]["Enums"]["study_mode"];
@@ -3352,7 +3496,7 @@ export type Database = {
         Returns: string;
       };
       get_system_audit_log: {
-        Args: { _limit?: number };
+        Args: { _channels?: string[] | null; _limit?: number };
         Returns: Json;
       };
       get_system_owner_account_snapshot: {
@@ -3395,10 +3539,6 @@ export type Database = {
         Args: never;
         Returns: Json;
       };
-      get_admin_report: {
-        Args: never;
-        Returns: Json;
-      };
       get_system_health_capacity_report: {
         Args: never;
         Returns: Json;
@@ -3423,6 +3563,26 @@ export type Database = {
           _term_id: string | null;
         };
         Returns: string;
+      };
+      save_academic_term_with_semester: {
+        Args: {
+          _academic_year_id: string;
+          _ends_on: string;
+          _is_current: boolean;
+          _name: string;
+          _semester_number: number;
+          _starts_on: string;
+          _term_id: string | null;
+        };
+        Returns: string;
+      };
+      register_for_current_semester: {
+        Args: never;
+        Returns: string;
+      };
+      get_academic_term_registration_counts: {
+        Args: never;
+        Returns: { academic_term_id: string; registration_count: number }[];
       };
       search_admin_records: {
         Args: { _keyword: string };
@@ -3516,6 +3676,25 @@ export type Database = {
       log_auth_event: { Args: { _event: string }; Returns: undefined };
       remove_my_presence: { Args: never; Returns: undefined };
       staff_email_mfa_verified: { Args: never; Returns: boolean };
+      create_staff_login_mfa_challenge: {
+        Args: {
+          _channel: string;
+          _code_hash: string;
+          _session_id: string;
+          _sms_phone: string | null;
+          _user_id: string;
+        };
+        Returns: string;
+      };
+      verify_staff_login_mfa_code: {
+        Args: {
+          _channel: string;
+          _code_hash: string;
+          _session_id: string;
+          _user_id: string;
+        };
+        Returns: boolean;
+      };
       hire_hr_candidate: {
         Args: {
           _candidate_id: string;
@@ -3928,6 +4107,10 @@ export type Database = {
         Args: { _application_id: string; _enabled: boolean; _token: string };
         Returns: undefined;
       };
+      set_application_sms_consent: {
+        Args: { _application_id: string; _enabled: boolean; _token: string };
+        Returns: undefined;
+      };
       submit_holiday_program_application: { Args: { p: Json }; Returns: string };
       submit_student_level_application: {
         Args: { _level_id: string; _message?: string | null };
@@ -3947,6 +4130,10 @@ export type Database = {
         Args: { _enabled: boolean };
         Returns: undefined;
       };
+      update_my_sms_notifications_consent: {
+        Args: { _category: string; _enabled: boolean; _phone?: string | null };
+        Returns: undefined;
+      };
       update_my_whatsapp_notifications_consent: {
         Args: { _enabled: boolean; _phone?: string | null };
         Returns: undefined;
@@ -3962,6 +4149,20 @@ export type Database = {
         }[];
       };
       complete_progression_whatsapp_followup: {
+        Args: { _error?: string | null; _followup_id: string; _sent: boolean };
+        Returns: undefined;
+      };
+      claim_due_progression_sms_followups: {
+        Args: { _limit?: number };
+        Returns: {
+          id: string;
+          next_course: string;
+          next_course_id: string;
+          phone: string;
+          student_name: string;
+        }[];
+      };
+      complete_progression_sms_followup: {
         Args: { _error?: string | null; _followup_id: string; _sent: boolean };
         Returns: undefined;
       };

@@ -34,15 +34,10 @@ Deno.serve(async (request: Request) => {
 
   const applicationId = typeof body.applicationId === "string" ? body.applicationId.trim() : "";
   const token = typeof body.token === "string" ? body.token.trim() : "";
-  const applicationNumber =
-    typeof body.applicationNumber === "string" ? body.applicationNumber.trim() : "";
-  const contact = typeof body.contact === "string" ? body.contact.trim() : "";
   const payerPhone = normalizeKenyanPhoneForPayHero(
     typeof body.phone === "string" ? body.phone : "",
   );
-  const hasApplicationToken = Boolean(applicationId && token);
-  const hasApplicationLookup = Boolean(applicationNumber && contact);
-  if ((!hasApplicationToken && !hasApplicationLookup) || !payerPhone) {
+  if (!applicationId || !token || !payerPhone) {
     return json(
       { error: "Application details and a valid Kenyan M-Pesa number are required." },
       400,
@@ -52,26 +47,17 @@ Deno.serve(async (request: Request) => {
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  let applicationQuery = supabase
+  const { data: application, error: applicationError } = await supabase
     .from("applications")
-    .select("id,application_number,first_name,last_name,status,email,phone");
-  if (hasApplicationToken) {
-    applicationQuery = applicationQuery.eq("id", applicationId).eq("upload_token", token);
-  } else {
-    applicationQuery = applicationQuery.eq("application_number", applicationNumber);
-  }
-  const { data: application, error: applicationError } = await applicationQuery.maybeSingle();
+    .select("id,application_number,first_name,last_name,status")
+    .eq("id", applicationId)
+    .eq("upload_token", token)
+    .maybeSingle();
   if (applicationError) {
     console.error("Could not verify admission application:", applicationError.message);
     return json({ error: "Could not verify this application. Please retry." }, 500);
   }
   if (!application) return json({ error: "The application details could not be verified." }, 404);
-  if (
-    hasApplicationLookup &&
-    !applicationMatchesContact(application.email, application.phone, contact)
-  ) {
-    return json({ error: "The application details could not be verified." }, 404);
-  }
   if (application.status === "enrolled") {
     return json(
       { success: true, status: "confirmed", message: "Application already enrolled." },
@@ -121,27 +107,6 @@ Deno.serve(async (request: Request) => {
         message: "A KES 1,000 payment is already awaiting confirmation.",
       },
       200,
-    );
-  }
-
-  const { data: rateLimitAllowed, error: rateLimitError } = await supabase.rpc(
-    "claim_admission_payment_attempt",
-    {
-      _application_id: application.id,
-      _phone: payerPhone,
-    },
-  );
-  if (rateLimitError) {
-    console.error("Could not check admission payment rate limit:", rateLimitError.message);
-    return json({ error: "Could not start the payment request. Please retry." }, 500);
-  }
-  if (rateLimitAllowed !== true) {
-    return json(
-      {
-        error:
-          "Too many payment attempts. Wait before requesting another M-Pesa prompt.",
-      },
-      429,
     );
   }
 
@@ -248,17 +213,6 @@ Deno.serve(async (request: Request) => {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
-}
-
-function applicationMatchesContact(
-  applicationEmail: string | null,
-  applicationPhone: string,
-  contact: string,
-) {
-  if (applicationEmail && applicationEmail.toLowerCase() === contact.toLowerCase()) return true;
-  const contactDigits = contact.replace(/\D/g, "");
-  const phoneDigits = applicationPhone.replace(/\D/g, "");
-  return contactDigits.length >= 9 && phoneDigits === contactDigits;
 }
 
 function isAcceptedResponse(value: unknown) {

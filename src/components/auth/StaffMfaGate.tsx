@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { supabase } from "@/integrations/supabase/client";
 import {
   extractEmailMfaCode,
+  extractSmsMfaCode,
   hasStaffEmailMfaVerification,
   requiresStaffMfa,
   signOutWithAudit,
@@ -11,18 +13,57 @@ import {
   useUser,
 } from "@/lib/auth";
 
+type MfaChannel = "email" | "sms";
+
 export function StaffMfaGate({ children }: { children: ReactNode }) {
   const { user } = useUser();
   const rolesQuery = useRoles(user?.id);
   const staffRequired = requiresStaffMfa(rolesQuery.data);
   const [loading, setLoading] = useState(true);
   const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
+  const [channel, setChannel] = useState<MfaChannel>("email");
+  const [sentChannel, setSentChannel] = useState<MfaChannel | null>(null);
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
-  const [emailHint, setEmailHint] = useState("");
+  const [destinationHint, setDestinationHint] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mfaCheckId = useRef(0);
+  const persistedMfaKey = user?.id ? `profia:staff-mfa:${user.id}` : null;
+
+  useEffect(() => {
+    if (!persistedMfaKey) return;
+    try {
+      const stored = window.sessionStorage.getItem(persistedMfaKey);
+      if (!stored) return;
+      const state = JSON.parse(stored) as {
+        sentChannel?: MfaChannel;
+        codeSent?: boolean;
+        destinationHint?: string;
+        code?: string;
+      };
+      if (state.codeSent && (state.sentChannel === "email" || state.sentChannel === "sms")) {
+        setSentChannel(state.sentChannel);
+        setCodeSent(true);
+        setDestinationHint(state.destinationHint ?? "");
+        setCode(typeof state.code === "string" ? state.code.replace(/\D/g, "").slice(0, 6) : "");
+      }
+    } catch {
+      window.sessionStorage.removeItem(persistedMfaKey);
+    }
+  }, [persistedMfaKey]);
+
+  useEffect(() => {
+    if (!persistedMfaKey) return;
+    if (!codeSent || !sentChannel) {
+      window.sessionStorage.removeItem(persistedMfaKey);
+      return;
+    }
+    window.sessionStorage.setItem(
+      persistedMfaKey,
+      JSON.stringify({ sentChannel, codeSent, destinationHint, code }),
+    );
+  }, [code, codeSent, destinationHint, persistedMfaKey, sentChannel]);
 
   const refreshMfaState = useCallback(async () => {
     const checkId = ++mfaCheckId.current;
@@ -31,22 +72,27 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    setLoading(true);
-    setError(null);
-    setVerifiedUserId(null);
+    if (!codeSent) {
+      setLoading(true);
+      setError(null);
+      setVerifiedUserId(null);
+    }
     try {
       const { data: verified, error: verifyError } = await supabase.rpc("staff_email_mfa_verified");
       if (checkId !== mfaCheckId.current) return;
       if (verifyError) throw verifyError;
+      if (codeSent) return;
       setVerifiedUserId(hasStaffEmailMfaVerification(verified) ? user.id : null);
     } catch (reason) {
       if (checkId !== mfaCheckId.current) return;
-      setVerifiedUserId(null);
-      setError(reason instanceof Error ? reason.message : "Could not verify your MFA status.");
+      if (!codeSent) {
+        setVerifiedUserId(null);
+        setError(reason instanceof Error ? reason.message : "Could not verify your MFA status.");
+      }
     } finally {
-      if (checkId === mfaCheckId.current) setLoading(false);
+      if (checkId === mfaCheckId.current && !codeSent) setLoading(false);
     }
-  }, [staffRequired, user]);
+  }, [codeSent, staffRequired, user]);
 
   useEffect(() => {
     void refreshMfaState();
@@ -58,18 +104,16 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
         mfaCheckId.current += 1;
         setLoading(false);
         setVerifiedUserId(null);
+        setChannel("email");
+        setSentChannel(null);
         setCode("");
         setCodeSent(false);
-        setEmailHint("");
+        setDestinationHint("");
         setError(null);
         return;
       }
       if (event === "SIGNED_IN") {
-        setCode("");
-        setCodeSent(false);
-        setEmailHint("");
-      }
-      if (event === "SIGNED_IN") {
+        setError(null);
         window.setTimeout(() => void refreshMfaState(), 0);
       }
     });
@@ -81,29 +125,36 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const { data, error: sendError } = await supabase.functions.invoke("staff-email-mfa", {
-        body: { action: "send" },
+        body: { action: "send", channel },
       });
       if (sendError) throw sendError;
-      if (!data || data.success !== true) {
-        throw new Error("The verification email could not be sent.");
+      if (
+        !data ||
+        data.success !== true ||
+        data.channel !== channel ||
+        typeof data.destination_hint !== "string"
+      ) {
+        throw new Error("The verification code could not be sent.");
       }
-      setEmailHint(typeof data.email_hint === "string" ? data.email_hint : "your verified email");
+      setSentChannel(channel);
+      setDestinationHint(data.destination_hint);
+      setCode("");
       setCodeSent(true);
     } catch (reason) {
-      setError(await functionErrorMessage(reason, "Could not send the verification email."));
+      setError(await functionErrorMessage(reason, "Could not send the verification code."));
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [channel]);
 
   async function verifyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (code.length !== 6) return;
+    if (!sentChannel || code.length !== 6) return;
     setBusy(true);
     setError(null);
     try {
       const { data, error: verifyError } = await supabase.functions.invoke("staff-email-mfa", {
-        body: { action: "verify", code },
+        body: { action: "verify", channel: sentChannel, code },
       });
       if (verifyError) throw verifyError;
       if (!data || data.success !== true) {
@@ -112,9 +163,11 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
       setCode("");
       await refreshMfaState();
       setCodeSent(false);
-      setEmailHint("");
+      setSentChannel(null);
+      setDestinationHint("");
+      if (persistedMfaKey) window.sessionStorage.removeItem(persistedMfaKey);
     } catch (reason) {
-      setError(await functionErrorMessage(reason, "The email verification code was not accepted."));
+      setError(await functionErrorMessage(reason, "The verification code was not accepted."));
     } finally {
       setBusy(false);
     }
@@ -192,19 +245,20 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
             Multi-factor authentication required
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Enter the one-time code sent to your verified staff email address.
+            Choose where to receive your one-time code. Only the code from your selected channel is
+            required.
           </p>
         </div>
 
         {codeSent ? (
           <>
             <p className="text-sm text-muted-foreground">
-              A verification code was sent to <span className="font-medium">{emailHint}</span>. It
-              expires in 10 minutes.
+              A code was sent by {sentChannel === "email" ? "email" : "SMS"} to{" "}
+              <span className="font-medium">{destinationHint}</span>. It expires in 10 minutes.
             </p>
             <form onSubmit={(event) => void verifyCode(event)} className="space-y-3">
               <label htmlFor="staff-mfa-code" className="text-sm font-medium">
-                6-digit email code
+                6-digit {sentChannel === "email" ? "email" : "SMS"} code
               </label>
               <Input
                 id="staff-mfa-code"
@@ -216,7 +270,11 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
                 value={code}
                 onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
                 onPaste={(event) => {
-                  const pastedCode = extractEmailMfaCode(event.clipboardData.getData("text"));
+                  const pastedText = event.clipboardData.getData("text");
+                  const pastedCode =
+                    sentChannel === "email"
+                      ? extractEmailMfaCode(pastedText)
+                      : extractSmsMfaCode(pastedText);
                   if (pastedCode) {
                     event.preventDefault();
                     setCode(pastedCode);
@@ -225,7 +283,7 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
                 required
               />
               <p className="text-xs text-muted-foreground">
-                You can paste the code directly from your email.
+                Use only this code. Never share it with anyone.
               </p>
               <Button className="w-full" type="submit" disabled={busy || code.length !== 6}>
                 {busy ? "Verifying…" : "Verify and continue"}
@@ -240,11 +298,56 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
             >
               {busy ? "Sending…" : "Resend code"}
             </Button>
+            <Button
+              className="w-full"
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setCodeSent(false);
+                setSentChannel(null);
+                setDestinationHint("");
+                setCode("");
+                setError(null);
+              }}
+              disabled={busy}
+            >
+              Change delivery method
+            </Button>
           </>
         ) : (
-          <Button className="w-full" type="button" onClick={() => void sendCode()} disabled={busy}>
-            {busy ? "Sending verification code…" : "Send verification code"}
-          </Button>
+          <div className="space-y-4">
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Send code by</legend>
+              <RadioGroup
+                aria-label="Verification delivery method"
+                value={channel}
+                disabled={busy}
+                onValueChange={(value) => {
+                  if (value === "email" || value === "sms") setChannel(value);
+                }}
+                className="grid grid-cols-2 gap-3"
+              >
+                {(["email", "sms"] as const).map((option) => (
+                  <label
+                    key={option}
+                    htmlFor={`staff-mfa-channel-${option}`}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm"
+                  >
+                    <RadioGroupItem id={`staff-mfa-channel-${option}`} value={option} />
+                    {option === "email" ? "Email" : "SMS"}
+                  </label>
+                ))}
+              </RadioGroup>
+            </fieldset>
+            <Button
+              className="w-full"
+              type="button"
+              onClick={() => void sendCode()}
+              disabled={busy}
+            >
+              {busy ? "Sending verification code…" : "Send verification code"}
+            </Button>
+          </div>
         )}
 
         {error && (
@@ -256,8 +359,8 @@ export function StaffMfaGate({ children }: { children: ReactNode }) {
           Sign out
         </Button>
         <p className="text-center text-xs text-muted-foreground">
-          Never share your verification code. If you cannot access your staff email, contact the
-          institute administrator through a verified channel.
+          If you cannot access the selected channel, contact the institute administrator through a
+          verified channel.
         </p>
       </section>
     </div>

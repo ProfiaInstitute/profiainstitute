@@ -38,6 +38,14 @@ export function extractEmailMfaCode(text: string) {
   return labeledCode?.[1] ?? standaloneCode?.[1] ?? null;
 }
 
+export function extractSmsMfaCode(text: string) {
+  const labeledCode = text.match(
+    /(?:staff\s+sign-in|verification|sign-in|otp|code)[^\d]{0,50}(\d{6})/i,
+  );
+  const standaloneCode = text.match(/^\s*(\d{6})\s*$/);
+  return labeledCode?.[1] ?? standaloneCode?.[1] ?? null;
+}
+
 export function useUser() {
   const [user, setUser] = useState<User | null>(null);
   const userRef = useRef<User | null>(null);

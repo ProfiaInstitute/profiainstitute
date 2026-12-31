@@ -1,5 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { brandedEmailText, wrapBrandedEmailHtml } from "../_shared/branded-email.ts";
+import {
+  hashMobileSasaPhone,
+  MobileSasaSendError,
+  sendMobileSasaSms,
+} from "../_shared/mobilesasa.ts";
 import { sendTransactionalWhatsApp } from "../_shared/whatsapp.ts";
 
 const corsHeaders = {
@@ -143,13 +148,94 @@ Deno.serve(async (request: Request) => {
     }
   }
 
+  let smsSent = 0;
+  let smsFailed = 0;
+  let smsClaimed = 0;
+  if (Deno.env.get("MOBILESASA_API_TOKEN") && Deno.env.get("MOBILESASA_SENDER_ID")) {
+    const { data: smsMessages, error: smsClaimError } = await supabase.rpc(
+      "claim_due_progression_sms_followups",
+      { _limit: 50 },
+    );
+    if (smsClaimError) {
+      console.error("Could not claim student SMS follow-ups:", smsClaimError.message);
+      return json(
+        {
+          claimed: (messages?.length ?? 0) + whatsappClaimed,
+          sent,
+          failed,
+          whatsappSent,
+          whatsappFailed,
+          smsSent,
+          smsFailed: smsFailed + 1,
+          error: "Could not claim student SMS follow-ups.",
+        },
+        500,
+      );
+    }
+    smsClaimed = smsMessages?.length ?? 0;
+    for (const message of smsMessages ?? []) {
+      let deliveryError: string | null = null;
+      const trackingId = `progression-${message.id}`;
+      try {
+        const recipientHash = await hashMobileSasaPhone(message.phone);
+        const { error: logError } = await supabase.from("sms_delivery_logs").insert({
+          tracking_id: trackingId,
+          recipient_hash: recipientHash,
+          category: "progression_followup",
+          status: "queued",
+        });
+        if (logError && logError.code !== "23505") {
+          throw new Error(`Could not record progression SMS: ${logError.message}`);
+        }
+        const sms = await sendMobileSasaSms({
+          phone: message.phone,
+          message: `Profia Institute: You are eligible to continue into ${message.next_course}. Sign in to review your next steps.`,
+          trackingId,
+          callbackUrl: Deno.env.get("MOBILESASA_DLR_CALLBACK_URL") ?? undefined,
+        });
+        const { error: updateError } = await supabase
+          .from("sms_delivery_logs")
+          .update({
+            provider_reference: sms.messageId,
+            sms_parts: sms.cost,
+          })
+          .eq("tracking_id", trackingId);
+        if (updateError) {
+          console.error("Could not link progression SMS delivery report:", updateError.message);
+        }
+      } catch (error) {
+        deliveryError = error instanceof Error ? error.message : "SMS delivery failed.";
+        const status =
+          error instanceof MobileSasaSendError && error.uncertain ? "uncertain" : "failed";
+        await supabase.from("sms_delivery_logs").update({ status }).eq("tracking_id", trackingId);
+      }
+
+      const { error: updateError } = await supabase.rpc("complete_progression_sms_followup", {
+        _followup_id: message.id,
+        _sent: deliveryError === null,
+        _error: deliveryError,
+      });
+      if (updateError) {
+        console.error("Could not record SMS progression follow-up:", updateError.message);
+        smsFailed++;
+      } else if (deliveryError) {
+        console.error(`SMS progression follow-up ${message.id} failed:`, deliveryError);
+        smsFailed++;
+      } else {
+        smsSent++;
+      }
+    }
+  }
+
   return json(
     {
-      claimed: (messages?.length ?? 0) + whatsappClaimed,
+      claimed: (messages?.length ?? 0) + whatsappClaimed + smsClaimed,
       sent,
       failed,
       whatsappSent,
       whatsappFailed,
+      smsSent,
+      smsFailed,
     },
     200,
   );

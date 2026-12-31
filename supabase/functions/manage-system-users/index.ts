@@ -113,13 +113,14 @@ Deno.serve(async (request: Request) => {
     .from("user_roles")
     .select("id")
     .eq("user_id", authData.user.id)
-    .in("role", ["super_admin", "system_owner"])
+    .eq("role", "system_owner")
     .maybeSingle();
   if (roleError) {
     console.error("Could not verify Super Admin access:", roleError.message);
     return json({ error: "Could not verify Super Admin access." }, 500);
   }
-  if (!callerRole) return json({ error: "Only a Super Admin can manage system users." }, 403);
+  if (!callerRole)
+    return json({ error: "Only the System Owner can manage system user accounts." }, 403);
 
   if (action === "list") return await listSystemUsers(supabase);
   if (action !== "reset_password") {

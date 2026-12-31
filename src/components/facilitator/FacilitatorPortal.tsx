@@ -13,6 +13,7 @@ import {
   LogOut,
   MessageCircle,
   MoreHorizontal,
+  Newspaper,
   Plus,
   UserRound,
   Video,
@@ -28,6 +29,7 @@ import { CatQuestionPreview } from "@/components/academics/CatQuestionPreview";
 import { FacilitatorCatPerformance } from "@/components/facilitator/FacilitatorCatPerformance";
 import { FacilitatorLiveClasses } from "@/components/facilitator/FacilitatorLiveClasses";
 import { EmployeePayslipPanel } from "@/components/facilitator/EmployeePayslipPanel";
+import { NewsletterReader } from "@/components/newsletters/NewsletterReader";
 import { SubmissionFileDownloads } from "@/components/academics/SubmissionFileDownloads";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1011,6 +1013,7 @@ function FacilitatorWorkspace({
       : []),
     { id: "facilitator-inbox", title: "Student inbox", icon: MessageCircle },
     { id: "facilitator-memos", title: "Memos", icon: FileText },
+    { id: "facilitator-newsletters", title: "Newsletters", icon: Newspaper },
     { id: "employee-payslips", title: "Payslips", icon: Download },
     { id: "facilitator-profile", title: "My profile", icon: UserRound },
   ];
@@ -1067,6 +1070,8 @@ function FacilitatorWorkspace({
                   ? "facilitator-inbox"
                   : category === "memos"
                     ? "facilitator-memos"
+                    : category === "newsletters"
+                      ? "facilitator-newsletters"
                     : "facilitator-students",
               )
             }
@@ -1951,6 +1956,9 @@ function FacilitatorWorkspace({
                 )}
               </section>
             )}
+            {activeSection === "facilitator-newsletters" && (
+              <NewsletterReader role="facilitator" />
+            )}
             {activeSection === "facilitator-inbox" && (
               <FacilitatorInboxSection
                 userId={userId}
@@ -2428,7 +2436,7 @@ function FacilitatorProfileSection({
       return;
     }
     if (file.size > PROFILE_PHOTO_MAX_BYTES) {
-      toast.error("Profile photos must be 3 MB or smaller.");
+      toast.error("Profile photos must be 5 MB or smaller.");
       return;
     }
     const extension =
@@ -2526,7 +2534,7 @@ function FacilitatorProfileSection({
             <ImagePlus className="mr-2 h-4 w-4" />
             {photoBusy ? "Uploading…" : "Upload profile photo"}
           </Button>
-          <p className="mt-1 text-xs text-muted-foreground">JPG, PNG or WebP; maximum 3 MB.</p>
+          <p className="mt-1 text-xs text-muted-foreground">JPG, PNG or WebP; maximum 5 MB.</p>
         </div>
       </div>
       <form

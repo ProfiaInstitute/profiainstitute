@@ -7,6 +7,10 @@ const ownerMigration = readFileSync(
   resolve(process.cwd(), "drizzle/migrations/0084_system_owner_global_access.sql"),
   "utf8",
 );
+const ownerControlMigration = readFileSync(
+  resolve(process.cwd(), "drizzle/migrations/0099_system_owner_unrestricted_control.sql"),
+  "utf8",
+);
 
 describe("system role access", () => {
   it("lets a System Owner use every application role's sections", () => {
@@ -41,5 +45,14 @@ describe("system role access", () => {
     expect(ownerMigration).toContain(
       "grant execute on function public.get_system_owner_account_snapshot",
     );
+  });
+
+  it("makes role assignment and emergency account access owner-exclusive", () => {
+    expect(ownerControlMigration).toContain(
+      "Only the System Owner can assign or remove system roles",
+    );
+    expect(ownerControlMigration).toContain("Emergency owner account views");
+    expect(ownerControlMigration).toContain("System Owner role operations");
+    expect(ownerControlMigration).toContain("super owner and auditor read audit");
   });
 });

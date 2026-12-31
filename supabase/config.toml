@@ -4,8 +4,8 @@ project_id = "mnufqsnsaiaiqzhvpinf"
 jwt_expiry = 300
 
 [auth.sessions]
-timebox = "1440h"
-inactivity_timeout = "30m"
+timebox = "6h"
+inactivity_timeout = "6h"
 
 [functions.mpesa-c2b-validation]
 verify_jwt = false
@@ -72,6 +72,21 @@ verify_jwt = true
 
 [functions.staff-email-mfa]
 verify_jwt = true
+
+[functions.mobilesasa-delivery-report]
+verify_jwt = false
+
+[functions.send-sms-campaigns]
+verify_jwt = true
+
+[functions.mobilesasa-account]
+verify_jwt = true
+
+[functions.communications-history]
+verify_jwt = true
+
+[functions.newsletters]
+verify_jwt = false
 
 [functions.livekit-webhook]
 verify_jwt = false
